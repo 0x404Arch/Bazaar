@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+server/staticfiles/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Node / Next.js
+node_modules/
+client/.next/
+
+# Databases
+*.sqlite3
+
+# OS and tools
+.DS_Store
+.terraform/
+.tfstate*
+*.tfstate
+coverage/
+.pytest_cache/

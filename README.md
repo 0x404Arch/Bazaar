@@ -6,7 +6,7 @@ Bazaar is a multi-vendor online marketplace where local sellers list products an
 
 It is also a learning project for **deploying on AWS**: the app starts on a single EC2 server and moves step by step to RDS, S3, CloudFront, ECS and automated deployments.
 
-**Status:** in progress, currently Phase 0 (foundation). See [ROADMAP.md](ROADMAP.md).
+**Status:** in progress, currently Phase 1 (accounts, auth and roles). See [ROADMAP.md](ROADMAP.md).
 
 ## Features
 
@@ -45,8 +45,12 @@ One account can be both buyer and seller. Only the admin is an admin.
 bazaar/
 ├── client/        Next.js frontend
 ├── server/        Django backend (API and admin)
-├── infra/         Docker, Compose and deployment configuration
+├── infra/         AWS and deployment configuration (done by hand)
+├── docs/          UI mockup and design files
+├── .github/       GitHub Actions workflows (lint and tests on PRs)
 ├── .opencode/     AI agents, skills and commands (see below)
+├── docker-compose.yml  Runs PostgreSQL, server and client locally
+├── .env.example   Environment variables to copy into .env
 ├── AGENTS.md      Rules every AI agent follows
 ├── ROADMAP.md     Build and AWS plan
 └── README.md
@@ -60,14 +64,17 @@ The whole project runs in containers. You only need Docker and Docker Compose.
 # start PostgreSQL, the backend and the frontend
 docker compose up -d
 
-# apply database migrations
-docker compose exec server python manage.py migrate
+# database migrations run automatically when the server container starts
 
 # create an admin user for the Django admin
 docker compose exec server python manage.py createsuperuser
 ```
 
-The ports and environment variables are defined in the Compose file and the project's environment files. This section will be updated as Phase 0 is completed.
+All settings come from environment variables. `docker-compose.yml` has development defaults, so the app runs without a `.env` file. Copy `.env.example` to `.env` to override them (for example `SECRET_KEY` or `POSTGRES_PASSWORD`). Never commit `.env`.
+
+- Backend: http://localhost:8000 (Django admin at http://localhost:8000/admin/)
+- Frontend: http://localhost:3000
+- PostgreSQL: `127.0.0.1:5432` on your machine only (the `server` container reaches it as host `db` on the Compose network)
 
 ### Tests
 
@@ -75,9 +82,18 @@ The ports and environment variables are defined in the Compose file and the proj
 # backend (runs against the PostgreSQL container)
 docker compose exec server python manage.py test
 
-# frontend: use the scripts in client/package.json
-docker compose exec client npm run <script>
+# backend lint and format
+docker compose exec server ruff check .
+docker compose exec server ruff format --check .
+
+# frontend (scripts defined in client/package.json)
+docker compose exec client npm test
+docker compose exec client npm run lint
+docker compose exec client npm run typecheck
+docker compose exec client npm run build
 ```
+
+The workflow in `.github/workflows/ci.yml` runs the same checks on every pull request.
 
 ## Checkout and concurrency
 
@@ -98,16 +114,19 @@ Each step and what it depends on is in [ROADMAP.md](ROADMAP.md).
 
 ## Working with AI agents
 
-This repo is set up for [OpenCode](https://opencode.ai). The configuration lives in `.opencode/` and `opencode.jsonc`.
+This repo is set up for [OpenCode](https://opencode.ai). The configuration lives in `.opencode/`.
 
 - `AGENTS.md` holds the project rules every agent follows.
 - **Agents** (`.opencode/agents/`): an orchestrator that delegates to explorer, oracle, programmer, frontend-engineer, tester and reviewer.
-- **Skills** (`.opencode/skills/`): short, on-demand guides for checkout concurrency, DRF endpoints, role permissions, TanStack Query hooks and security audits.
+- **Skills** (`.opencode/skills/`): short, on-demand guides for checkout concurrency, DRF endpoints, role permissions and TanStack Query hooks.
 - **Commands** (`.opencode/commands/`):
 
 | Command | Use it to |
 |---|---|
 | `/implement <task>` | Build an approved feature or task |
+| `/feature <feature>` | Build a feature end to end with the agent team |
+| `/new-endpoint <endpoint>` | Add a REST API endpoint |
+| `/new-page <page>` | Build a UI page or component |
 | `/debug <bug>` | Reproduce, find the root cause and fix a bug |
 | `/analyse [focus]` | Get a read-only status, gaps and risks report |
 | `/review [target]` | Review current changes |

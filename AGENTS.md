@@ -14,7 +14,14 @@ Multi-vendor marketplace for local markets. Built as a project for learning AWS 
 - Frontend (`client/`): Next.js, React, TypeScript, Tailwind CSS, Zustand, TanStack Query, shadcn/ui
 - Backend (`server/`): Django, Django REST Framework, Django admin, PostgreSQL. No Redis for now.
 - Auth: JWT with role-based access
-- Infra (`infra/`): Docker, Docker Compose, GitHub Actions. AWS is set up manually by the developer.
+- Infra: `docker-compose.yml` at the repo root, Dockerfiles in `server/` and `client/`, GitHub Actions in `.github/`. `infra/` is reserved for AWS and deployment configuration, set up manually by the developer.
+
+## Auth and roles
+
+- Roles are flags on `accounts.User`: buyer is any authenticated user, seller is `is_seller`, admin is `is_staff`. One account can be both buyer and seller. The admin onboards sellers by ticking `is_seller` in Django admin.
+- Auth is JWT via `djangorestframework-simplejwt`. Access and refresh tokens live only in httpOnly cookies (`access_token`, `refresh_token`), `SameSite=Lax`, path `/`, and `Secure` when `COOKIE_SECURE=1` (production). No tokens in JavaScript-accessible storage or response bodies.
+- The browser talks to Django through the same-origin Next.js `/api/:path*` rewrite proxy, which forwards the `Cookie` header. Because cookie auth replaces DRF's session/header auth, DRF's CSRF check does not apply; the guards are same-origin through the Next proxy, `SameSite=Lax`, and `Secure` in production.
+- Authentication loads the user from the database per request, so admin role changes take effect immediately (tokens carry no role claims).
 
 ## Rules for every agent
 
@@ -33,10 +40,11 @@ Multi-vendor marketplace for local markets. Built as a project for learning AWS 
 
 ## Commands
 
-Fill these in as the project is set up, so agents run the real commands instead of guessing.
+Run these from the repo root, after `docker compose up -d`.
 
-- Backend tests: TODO
-- Backend lint/format: TODO
-- Frontend dev server: TODO
-- Frontend tests: TODO
-- Frontend lint / typecheck / build: TODO
+- Backend tests: `docker compose exec server python manage.py test`
+- Backend lint/format: `docker compose exec server ruff check .` and `docker compose exec server ruff format --check .` (format with `docker compose exec server ruff format .`)
+- Backend migrations: `docker compose exec server python manage.py makemigrations` and `docker compose exec server python manage.py migrate`
+- Frontend dev server: `docker compose up -d` (or `docker compose up client` for just the frontend)
+- Frontend tests: `docker compose exec client npm test`
+- Frontend lint / typecheck / build: `docker compose exec client npm run lint`, `docker compose exec client npm run typecheck`, `docker compose exec client npm run build`

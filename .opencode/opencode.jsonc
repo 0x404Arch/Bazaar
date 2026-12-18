@@ -8,9 +8,11 @@
   // "model": "provider/model-name",
 
   // Rules are checked in order and the last matching rule wins.
-  // Anything with no matching rule asks for approval.
-  // Agent files add their own rules after these.
+  // The first rule asks before any shell command, so nothing runs unasked
+  // unless a later rule allows it. Agent files add their own rules after these.
   "permissions": [
+    { "action": "shell", "resource": "*", "effect": "ask" },
+
     // Only the orchestrator may start subagents (its own file allows it).
     { "action": "subagent", "resource": "*", "effect": "deny" },
 
@@ -20,14 +22,12 @@
     { "action": "shell", "resource": "git log *", "effect": "allow" },
 
     // Routine container commands.
-    // Assumes Compose services named `server` and `client`. Rename to match docker-compose.
+    // Assumes Compose services named `db`, `server` and `client`.
     { "action": "shell", "resource": "docker compose ps *", "effect": "allow" },
-    {
-      "action": "shell",
-      "resource": "docker compose logs *",
-      "effect": "allow"
-    },
+    { "action": "shell", "resource": "docker compose logs *", "effect": "allow" },
+    { "action": "shell", "resource": "docker compose config *", "effect": "allow" },
     { "action": "shell", "resource": "docker compose up *", "effect": "allow" },
+    { "action": "shell", "resource": "docker compose build *", "effect": "allow" },
     {
       "action": "shell",
       "resource": "docker compose exec server python manage.py test *",
@@ -40,31 +40,48 @@
     },
     {
       "action": "shell",
-      "resource": "docker compose exec server python manage.py makemigrations *",
+      "resource": "docker compose exec server python manage.py migrate *",
       "effect": "allow"
     },
+    // Commands that edit or create files (makemigrations, ruff) are allowed
+    // only in .opencode/agents/programmer.md.
     {
       "action": "shell",
-      "resource": "docker compose exec client npm run *",
+      "resource": "docker compose exec client npm test *",
       "effect": "allow"
     },
+
+    // Editing AWS / infrastructure configuration needs approval (AGENTS.md rule 12).
+    { "action": "edit", "resource": "infra/*", "effect": "ask" },
 
     // Ask before anything destructive or irreversible.
     { "action": "shell", "resource": "git push *", "effect": "ask" },
     { "action": "shell", "resource": "rm *", "effect": "ask" },
     { "action": "shell", "resource": "docker compose down *", "effect": "ask" },
 
-    // Never let an agent delete database volumes.
+    // Git options that write files (for example `git diff --output=file`).
+    { "action": "shell", "resource": "git *--output*", "effect": "deny" },
+
+    // Never let an agent delete database volumes or containers.
     {
       "action": "shell",
       "resource": "docker compose down *-v*",
       "effect": "deny"
     },
+    {
+      "action": "shell",
+      "resource": "docker compose down *--volumes*",
+      "effect": "deny"
+    },
+    { "action": "shell", "resource": "docker compose rm *", "effect": "deny" },
     { "action": "shell", "resource": "docker volume *", "effect": "deny" },
+    { "action": "shell", "resource": "docker container prune *", "effect": "deny" },
+    { "action": "shell", "resource": "docker image prune *", "effect": "deny" },
     {
       "action": "shell",
       "resource": "docker system prune *",
       "effect": "deny"
-    }
+    },
+    { "action": "shell", "resource": "docker-compose *", "effect": "deny" }
   ]
 }

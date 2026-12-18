@@ -4,7 +4,7 @@ Order matters; there are no dates. Tick the boxes as you go.
 
 There are two tracks. The **app track** builds the product. The **AWS track** is done by hand and moves from one EC2 server to RDS, S3, CloudFront, ECS and automated deployments. Each AWS step needs something from the app track first, and the checkpoints below show where.
 
-**Current phase:** 0 (Foundation)
+**Current phase:** 1 (Accounts, auth and roles)
 
 ---
 
@@ -14,15 +14,15 @@ There are two tracks. The **app track** builds the product. The **AWS track** is
 
 Goal: a working local setup and agent workflow before any feature.
 
-- [ ] `.opencode` agents, skills and commands finished and smoke-tested
-- [ ] `AGENTS.md` Commands section filled in
-- [ ] Django project in `server/`, with PostgreSQL settings read from environment variables
-- [ ] Custom user model created before the first migration (changing it later is painful)
-- [ ] Next.js project in `client/` with TypeScript, Tailwind, shadcn/ui, TanStack Query and Zustand
-- [ ] Docker Compose starts PostgreSQL, server and client locally
-- [ ] Test runners set up on both sides, with one passing test each
-- [ ] GitHub Actions runs lint and tests on pull requests
-- [ ] UI mockup saved in the repo and referenced by `frontend-engineer.md`
+- [x] `.opencode` agents, skills and commands finished and smoke-tested
+- [x] `AGENTS.md` Commands section filled in
+- [x] Django project in `server/`, with PostgreSQL settings read from environment variables
+- [x] Custom user model created before the first migration (changing it later is painful)
+- [x] Next.js project in `client/` with TypeScript, Tailwind, shadcn/ui, TanStack Query and Zustand
+- [x] Docker Compose starts PostgreSQL, server and client locally
+- [x] Test runners set up on both sides, with one passing test each
+- [x] GitHub Actions runs lint and tests on pull requests
+- [x] UI mockup saved in the repo and referenced by `frontend-engineer.md`
 
 Done when: one command starts everything, and CI is green.
 
