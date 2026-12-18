@@ -5,6 +5,13 @@ permissions:
   - action: subagent
     resource: "*"
     effect: deny
+  # These edit or create files, so only the programmer may run them.
+  - action: shell
+    resource: "docker compose exec server python manage.py makemigrations *"
+    effect: allow
+  - action: shell
+    resource: "docker compose exec server ruff *"
+    effect: allow
 ---
 
 # Programmer

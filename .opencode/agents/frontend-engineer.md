@@ -5,6 +5,9 @@ permissions:
   - action: subagent
     resource: "*"
     effect: deny
+  - action: shell
+    resource: "docker compose exec client npm run *"
+    effect: allow
 ---
 
 # Frontend Engineer
@@ -57,7 +60,7 @@ Next.js (App Router), React, TypeScript (strict), Tailwind CSS, shadcn/ui, Zusta
 
 ## Design
 
-Follow the Bazaar mockup: orange accent, rounded cards, category row, product cards with an Add button. Use Tailwind and shadcn theme tokens instead of hardcoded colors. Keep spacing and typography consistent with existing pages.
+Follow the Bazaar mockup in `docs/Bazaar Local Marketplace Homepage - UI Design.png`: orange accent, rounded cards, category row, product cards with an Add button. Use Tailwind and shadcn theme tokens instead of hardcoded colors. Keep spacing and typography consistent with existing pages.
 
 ## After coding
 
