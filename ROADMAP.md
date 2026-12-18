@@ -1,0 +1,132 @@
+# Bazaar Roadmap
+
+Order matters; there are no dates. Tick the boxes as you go.
+
+There are two tracks. The **app track** builds the product. The **AWS track** is done by hand and moves from one EC2 server to RDS, S3, CloudFront, ECS and automated deployments. Each AWS step needs something from the app track first, and the checkpoints below show where.
+
+**Current phase:** 0 (Foundation)
+
+---
+
+## App track
+
+### Phase 0: Foundation
+
+Goal: a working local setup and agent workflow before any feature.
+
+- [ ] `.opencode` agents, skills and commands finished and smoke-tested
+- [ ] `AGENTS.md` Commands section filled in
+- [ ] Django project in `server/`, with PostgreSQL settings read from environment variables
+- [ ] Custom user model created before the first migration (changing it later is painful)
+- [ ] Next.js project in `client/` with TypeScript, Tailwind, shadcn/ui, TanStack Query and Zustand
+- [ ] Docker Compose starts PostgreSQL, server and client locally
+- [ ] Test runners set up on both sides, with one passing test each
+- [ ] GitHub Actions runs lint and tests on pull requests
+- [ ] UI mockup saved in the repo and referenced by `frontend-engineer.md`
+
+Done when: one command starts everything, and CI is green.
+
+### Phase 1: Accounts, auth and roles
+
+Goal: people can sign up, log in, and are limited by role.
+
+- [ ] Decide the role model and JWT storage (see Open decisions)
+- [ ] Register, login, token refresh and logout endpoints
+- [ ] `IsAuthenticated` as the default permission, plus role and ownership permission classes
+- [ ] Admin onboards sellers in the Django admin
+- [ ] Frontend: login and register pages, auth state, user menu, protected routes
+- [ ] Tests for each role: anonymous, buyer, seller, another seller, admin
+
+Done when: a buyer can become a seller only through the admin, and the role tests pass.
+
+### Phase 2: Catalog
+
+Goal: sellers list products and buyers can browse them.
+
+- [ ] Categories and products (name, description, price, stock, images, seller)
+- [ ] Sellers create, edit and delete only their own products
+- [ ] Public product list and detail, with pagination, search and category filter
+- [ ] Image upload (local storage for now)
+- [ ] Frontend: home page (hero, category row, Top Picks), product list, product detail, search, "Become a Seller" page
+
+Done when: a seller adds a product and a buyer finds it from the home page.
+
+> **Checkpoint:** after this phase, start AWS step D1.
+
+### Phase 3: Cart and checkout
+
+Goal: buy products without ever selling the same last item twice.
+
+- [ ] Decide where the cart lives (see Open decisions)
+- [ ] `place_order` in one transaction with row locking (`checkout-concurrency` skill)
+- [ ] Orders and order items, with statuses
+- [ ] Concurrency test: the last item bought twice, run on PostgreSQL
+- [ ] Frontend: cart, checkout, order confirmation, order history
+- [ ] Run `/audit-checkout`
+
+Done when: the concurrency test passes and the audit has no open findings.
+
+### Phase 4: Seller tools
+
+Goal: sellers can run their shop.
+
+- [ ] Inventory view with stock levels and low-stock marker
+- [ ] Update stock safely (same locking rules as checkout)
+- [ ] Orders received by a seller, with status updates
+- [ ] Purchase orders (confirm what this means first, see Open decisions)
+
+Done when: a seller can see and manage everything they sell.
+
+### Phase 5: Polish and hardening
+
+- [ ] Loading, error and empty states on every page
+- [ ] Responsive layout and an accessibility pass
+- [ ] Basic API throttling
+- [ ] Wishlist (the heart icon in the mockup), if you still want it
+- [ ] Run `/analyse` and `/review` over the whole project, then close the gaps
+- [ ] Update `README.md` to match what was built
+
+---
+
+## AWS track (manual)
+
+Keep a short note for each step on what you did and what went wrong. It is the point of the project.
+
+| Step | What | Needs first |
+|---|---|---|
+| D1 | **EC2.** Set a billing alert first. Run the app and PostgreSQL with Docker Compose on one server. Set up security groups and environment variables. | Phase 2 |
+| D2 | **RDS.** Move PostgreSQL to RDS. Dump and restore the data, then point the app at it. | D1 |
+| D3 | **S3.** Store product images in S3 instead of local disk. Use an IAM role or user with only the permissions it needs. | Image upload (Phase 2), D1 |
+| D4 | **CloudFront.** Put it in front of S3 for images, and the frontend if it fits. | D3 |
+| D5 | **ECS.** Run the containers on ECS from images in a registry. Decide the launch type then. | Stable Dockerfiles, D2 |
+| D6 | **Automated deployments.** GitHub Actions builds, pushes and deploys. | Tests in CI (Phase 0), D5 |
+
+Rules for every step: no secrets in the repo, least-privilege access, and remember to turn off or delete what you are not using.
+
+---
+
+## Open decisions
+
+Decide these before the phase that needs them.
+
+- **Role model** (Phase 1): suggested default is an `is_seller` flag on the user, with the admin as `is_staff`.
+- **JWT storage in the browser** (Phase 1): decide how the token is kept and sent, and write it in `AGENTS.md`.
+- **Cart location** (Phase 3): in the browser with Zustand, or stored on the server.
+- **Order statuses** (Phase 3): which states an order can be in.
+- **"Purchase orders"** (Phase 4): orders buyers place, or restock orders sellers create? These are different features.
+- **Payments** (Phase 3): the mockup mentions UPI, cards and cash on delivery. Starting with cash on delivery avoids a payment gateway.
+
+## Not now
+
+Redis or other caching, a payment gateway, email or push notifications, and anything that needs new infrastructure beyond the AWS track. Add them only when a phase clearly needs them.
+
+## Commands by phase
+
+| Phase | Useful commands |
+|---|---|
+| 0 | `/analyse`, `/implement` |
+| 1 to 4 | `/new-endpoint`, `/new-page`, `/implement`, `/test` |
+| 3 | `/audit-checkout` |
+| 5 | `/analyse`, `/review`, `/debug` |
+
+---

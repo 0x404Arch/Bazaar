@@ -1,0 +1,70 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+
+  // Start every session with the orchestrator instead of the built-in build agent.
+  "default_agent": "orchestrator",
+
+  // Pick your own model in provider/model format, for example:
+  // "model": "provider/model-name",
+
+  // Rules are checked in order and the last matching rule wins.
+  // Anything with no matching rule asks for approval.
+  // Agent files add their own rules after these.
+  "permissions": [
+    // Only the orchestrator may start subagents (its own file allows it).
+    { "action": "subagent", "resource": "*", "effect": "deny" },
+
+    // Read-only git.
+    { "action": "shell", "resource": "git status *", "effect": "allow" },
+    { "action": "shell", "resource": "git diff *", "effect": "allow" },
+    { "action": "shell", "resource": "git log *", "effect": "allow" },
+
+    // Routine container commands.
+    // Assumes Compose services named `server` and `client`. Rename to match docker-compose.
+    { "action": "shell", "resource": "docker compose ps *", "effect": "allow" },
+    {
+      "action": "shell",
+      "resource": "docker compose logs *",
+      "effect": "allow"
+    },
+    { "action": "shell", "resource": "docker compose up *", "effect": "allow" },
+    {
+      "action": "shell",
+      "resource": "docker compose exec server python manage.py test *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "docker compose exec server python manage.py check *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "docker compose exec server python manage.py makemigrations *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "docker compose exec client npm run *",
+      "effect": "allow"
+    },
+
+    // Ask before anything destructive or irreversible.
+    { "action": "shell", "resource": "git push *", "effect": "ask" },
+    { "action": "shell", "resource": "rm *", "effect": "ask" },
+    { "action": "shell", "resource": "docker compose down *", "effect": "ask" },
+
+    // Never let an agent delete database volumes.
+    {
+      "action": "shell",
+      "resource": "docker compose down *-v*",
+      "effect": "deny"
+    },
+    { "action": "shell", "resource": "docker volume *", "effect": "deny" },
+    {
+      "action": "shell",
+      "resource": "docker system prune *",
+      "effect": "deny"
+    }
+  ]
+}
