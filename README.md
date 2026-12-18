@@ -1,0 +1,123 @@
+# Bazaar
+
+**Local markets. Online.**
+
+Bazaar is a multi-vendor online marketplace where local sellers list products and nearby buyers shop from them. One account can both buy and sell. Sellers list products with prices, descriptions, images and stock, and checkout is built so the same last item is never sold twice.
+
+It is also a learning project for **deploying on AWS**: the app starts on a single EC2 server and moves step by step to RDS, S3, CloudFront, ECS and automated deployments.
+
+**Status:** in progress, currently Phase 0 (foundation). See [ROADMAP.md](ROADMAP.md).
+
+## Features
+
+Planned, in roadmap order:
+
+- Sign up and log in with JWT, with role-based access
+- Sellers create and manage their own products, images and stock
+- Browse by category, search, and view product details
+- Cart and checkout that stays correct when many buyers order at once
+- Order history for buyers, and received orders and inventory for sellers
+- Admin onboarding of sellers through the Django admin
+
+## Roles
+
+| Role | Can do |
+|---|---|
+| Buyer | Browse products, build a cart, place and view their own orders |
+| Seller | Everything a buyer can, plus manage their own products, stock and received orders |
+| Admin | Onboard sellers and manage the platform through the Django admin |
+
+One account can be both buyer and seller. Only the admin is an admin.
+
+## Tech stack
+
+| Area | Technology |
+|---|---|
+| Frontend | Next.js, React, TypeScript, Tailwind CSS, shadcn/ui, Zustand, TanStack Query |
+| Backend | Django, Django REST Framework, Django admin |
+| Database | PostgreSQL (no Redis for now) |
+| Auth | JWT with role-based access |
+| Infrastructure | AWS, Docker, Docker Compose, GitHub Actions |
+
+## Project structure
+
+```
+bazaar/
+├── client/        Next.js frontend
+├── server/        Django backend (API and admin)
+├── infra/         Docker, Compose and deployment configuration
+├── .opencode/     AI agents, skills and commands (see below)
+├── AGENTS.md      Rules every AI agent follows
+├── ROADMAP.md     Build and AWS plan
+└── README.md
+```
+
+## Getting started
+
+The whole project runs in containers. You only need Docker and Docker Compose.
+
+```bash
+# start PostgreSQL, the backend and the frontend
+docker compose up -d
+
+# apply database migrations
+docker compose exec server python manage.py migrate
+
+# create an admin user for the Django admin
+docker compose exec server python manage.py createsuperuser
+```
+
+The ports and environment variables are defined in the Compose file and the project's environment files. This section will be updated as Phase 0 is completed.
+
+### Tests
+
+```bash
+# backend (runs against the PostgreSQL container)
+docker compose exec server python manage.py test
+
+# frontend: use the scripts in client/package.json
+docker compose exec client npm run <script>
+```
+
+## Checkout and concurrency
+
+When two buyers order the last item at the same moment, only one order may succeed. Checkout runs in a single database transaction. It locks the product rows, checks stock, decrements it and creates the order. PostgreSQL is required for this: SQLite ignores row locks, so development and tests run against the PostgreSQL container. A concurrency test that buys the last item twice guards this behavior.
+
+## AWS learning path
+
+The AWS steps are done by hand, one at a time:
+
+1. **EC2**: run the app and PostgreSQL with Docker Compose on one server
+2. **RDS**: move the database to a managed PostgreSQL instance
+3. **S3**: store product images
+4. **CloudFront**: serve images (and the frontend) through a CDN
+5. **ECS**: run the containers on a managed service
+6. **Automated deployments**: build, push and deploy with GitHub Actions
+
+Each step and what it depends on is in [ROADMAP.md](ROADMAP.md).
+
+## Working with AI agents
+
+This repo is set up for [OpenCode](https://opencode.ai). The configuration lives in `.opencode/` and `opencode.jsonc`.
+
+- `AGENTS.md` holds the project rules every agent follows.
+- **Agents** (`.opencode/agents/`): an orchestrator that delegates to explorer, oracle, programmer, frontend-engineer, tester and reviewer.
+- **Skills** (`.opencode/skills/`): short, on-demand guides for checkout concurrency, DRF endpoints, role permissions, TanStack Query hooks and security audits.
+- **Commands** (`.opencode/commands/`):
+
+| Command | Use it to |
+|---|---|
+| `/implement <task>` | Build an approved feature or task |
+| `/debug <bug>` | Reproduce, find the root cause and fix a bug |
+| `/analyse [focus]` | Get a read-only status, gaps and risks report |
+| `/review [target]` | Review current changes |
+| `/test [scope]` | Run and extend tests |
+| `/audit-checkout` | Audit checkout and stock code for race conditions |
+
+Agents run commands through `docker compose`, and the exact commands are listed in `AGENTS.md`.
+
+## Roadmap
+
+The phase-by-phase plan, the AWS steps and the open decisions are in [ROADMAP.md](ROADMAP.md).
+
+---
