@@ -1,13 +1,19 @@
 from django.conf import settings
-from django.contrib.auth import authenticate
+from django.contrib.auth import authenticate, get_user_model
 from rest_framework import status
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import (
+    api_view,
+    authentication_classes,
+    permission_classes,
+)
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from .authentication import IgnoreAuthentication
+from .permissions import SameOrigin
 from .serializers import RegisterSerializer, UserSerializer
 
 ACCESS_COOKIE = "access_token"
@@ -44,7 +50,8 @@ def _set_auth_cookies(response, user):
 
 
 @api_view(["POST"])
-@permission_classes([AllowAny])
+@authentication_classes([IgnoreAuthentication])
+@permission_classes([AllowAny, SameOrigin])
 def register(request):
     serializer = RegisterSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
@@ -54,8 +61,11 @@ def register(request):
 
 
 @api_view(["POST"])
-@permission_classes([AllowAny])
+@authentication_classes([IgnoreAuthentication])
+@permission_classes([AllowAny, SameOrigin])
 def login(request):
+    if not isinstance(request.data, dict):
+        raise AuthenticationFailed("Invalid username or password.")
     user = authenticate(
         request,
         username=request.data.get("username"),
@@ -67,7 +77,8 @@ def login(request):
 
 
 @api_view(["POST"])
-@permission_classes([AllowAny])
+@authentication_classes([IgnoreAuthentication])
+@permission_classes([AllowAny, SameOrigin])
 def refresh(request):
     raw_token = request.COOKIES.get(REFRESH_COOKIE)
     if not raw_token:
@@ -76,6 +87,15 @@ def refresh(request):
         token = RefreshToken(raw_token)
     except TokenError as exc:
         raise AuthenticationFailed("Invalid or expired refresh token.") from exc
+    user_id = token.payload.get("user_id")
+    try:
+        user_is_active = (
+            get_user_model().objects.filter(pk=user_id, is_active=True).exists()
+        )
+    except (TypeError, ValueError):
+        user_is_active = False
+    if not user_is_active:
+        raise AuthenticationFailed("Invalid or expired refresh token.")
     response = Response({"detail": "ok"})
     _set_cookie(
         response,
@@ -87,7 +107,8 @@ def refresh(request):
 
 
 @api_view(["POST"])
-@permission_classes([AllowAny])
+@authentication_classes([IgnoreAuthentication])
+@permission_classes([AllowAny, SameOrigin])
 def logout(request):
     response = Response(status=status.HTTP_204_NO_CONTENT)
     response.delete_cookie(ACCESS_COOKIE, path="/")

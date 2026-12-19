@@ -2,11 +2,12 @@ from types import SimpleNamespace
 
 from django.contrib import admin
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
+from django.urls import reverse
 from rest_framework.permissions import IsAdminUser
 from rest_framework.test import APIClient, APITestCase
 
-from .permissions import IsSeller, IsSellerOrReadOnly
+from .permissions import IsSeller, IsSellerOrReadOnly, SameOrigin
 
 User = get_user_model()
 
@@ -41,6 +42,29 @@ class AdminTests(TestCase):
             field for _, options in model_admin.fieldsets for field in options["fields"]
         ]
         self.assertIn("is_seller", fieldset_fields)
+
+    def test_admin_can_flip_is_seller_through_change_form(self):
+        admin_user = User.objects.create_superuser(
+            username="admin", email="admin@example.com", password="S3curePass!"
+        )
+        user = User.objects.create_user(
+            username="seller", email="s@example.com", password="S3curePass!"
+        )
+        self.client.force_login(admin_user)
+        response = self.client.post(
+            reverse("admin:accounts_user_change", args=[user.pk]),
+            {
+                "username": "seller",
+                "email": "s@example.com",
+                "is_active": "on",
+                "is_seller": "on",
+                "date_joined_0": user.date_joined.strftime("%Y-%m-%d"),
+                "date_joined_1": user.date_joined.strftime("%H:%M:%S"),
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        user.refresh_from_db()
+        self.assertTrue(user.is_seller)
 
 
 class RegisterTests(APITestCase):
@@ -102,6 +126,102 @@ class RegisterTests(APITestCase):
         self.assertIn("password", response.data)
         self.assertFalse(User.objects.filter(username="newbuyer").exists())
 
+    def test_register_password_similar_to_username_is_400(self):
+        response = self.client.post(
+            REGISTER_URL,
+            {
+                "username": "newbuyer",
+                "email": "b@example.com",
+                "password": "newbuyer123",
+            },
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("password", response.data)
+        self.assertIsInstance(response.data["password"], list)
+        self.assertFalse(User.objects.filter(username="newbuyer").exists())
+
+    def test_register_works_with_garbage_access_cookie(self):
+        self.client.cookies["access_token"] = "garbage"
+        response = self.client.post(
+            REGISTER_URL,
+            {
+                "username": "newbuyer",
+                "email": "b@example.com",
+                "password": "S3curePass!",
+            },
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(User.objects.filter(username="newbuyer").exists())
+
+    def test_register_rejects_cross_site_origin(self):
+        response = self.client.post(
+            REGISTER_URL,
+            {
+                "username": "newbuyer",
+                "email": "b@example.com",
+                "password": "S3curePass!",
+            },
+            HTTP_ORIGIN="http://evil.example",
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(User.objects.filter(username="newbuyer").exists())
+
+    def test_register_allows_same_origin(self):
+        response = self.client.post(
+            REGISTER_URL,
+            {
+                "username": "newbuyer",
+                "email": "b@example.com",
+                "password": "S3curePass!",
+            },
+            HTTP_ORIGIN="http://localhost",
+        )
+        self.assertEqual(response.status_code, 201)
+
+    def test_register_ignores_role_fields_in_payload(self):
+        response = self.client.post(
+            REGISTER_URL,
+            {
+                "username": "newbuyer",
+                "email": "b@example.com",
+                "password": "S3curePass!",
+                "is_seller": True,
+                "is_staff": True,
+            },
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertFalse(response.data["is_seller"])
+        self.assertFalse(response.data["is_staff"])
+        user = User.objects.get(username="newbuyer")
+        self.assertFalse(user.is_seller)
+        self.assertFalse(user.is_staff)
+        self.assertFalse(user.is_superuser)
+
+    def test_register_cookies_are_not_secure_by_default(self):
+        response = self.client.post(
+            REGISTER_URL,
+            {
+                "username": "newbuyer",
+                "email": "b@example.com",
+                "password": "S3curePass!",
+            },
+        )
+        for name in ("access_token", "refresh_token"):
+            self.assertFalse(response.cookies[name]["secure"])
+
+    @override_settings(COOKIE_SECURE=True)
+    def test_register_cookies_are_secure_when_enabled(self):
+        response = self.client.post(
+            REGISTER_URL,
+            {
+                "username": "newbuyer",
+                "email": "b@example.com",
+                "password": "S3curePass!",
+            },
+        )
+        for name in ("access_token", "refresh_token"):
+            self.assertTrue(response.cookies[name]["secure"])
+
 
 class LoginTests(APITestCase):
     def setUp(self):
@@ -136,6 +256,60 @@ class LoginTests(APITestCase):
         )
         self.assertEqual(response.status_code, 401)
         self.assertNotIn("access_token", response.cookies)
+
+    def test_non_dict_body_is_401(self):
+        response = self.client.post(LOGIN_URL, [1, 2], format="json")
+        self.assertEqual(response.status_code, 401)
+        self.assertNotIn("access_token", response.cookies)
+
+    def test_failed_login_returns_bearer_challenge(self):
+        response = self.client.post(
+            LOGIN_URL, {"username": "buyer", "password": "nope"}
+        )
+        self.assertEqual(response.status_code, 401)
+        self.assertIn("Bearer", response["WWW-Authenticate"])
+
+    def test_login_works_with_garbage_access_cookie(self):
+        self.client.cookies["access_token"] = "garbage"
+        response = self.client.post(
+            LOGIN_URL, {"username": "buyer", "password": "S3curePass!"}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("access_token", response.cookies)
+        self.assertIn("refresh_token", response.cookies)
+
+    def test_login_rejects_cross_site_origin(self):
+        response = self.client.post(
+            LOGIN_URL,
+            {"username": "buyer", "password": "S3curePass!"},
+            HTTP_ORIGIN="http://evil.example",
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertNotIn("access_token", response.cookies)
+
+    def test_login_allows_same_origin(self):
+        response = self.client.post(
+            LOGIN_URL,
+            {"username": "buyer", "password": "S3curePass!"},
+            HTTP_ORIGIN="http://localhost",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("access_token", response.cookies)
+
+    def test_login_cookies_are_not_secure_by_default(self):
+        response = self.client.post(
+            LOGIN_URL, {"username": "buyer", "password": "S3curePass!"}
+        )
+        for name in ("access_token", "refresh_token"):
+            self.assertFalse(response.cookies[name]["secure"])
+
+    @override_settings(COOKIE_SECURE=True)
+    def test_login_cookies_are_secure_when_enabled(self):
+        response = self.client.post(
+            LOGIN_URL, {"username": "buyer", "password": "S3curePass!"}
+        )
+        for name in ("access_token", "refresh_token"):
+            self.assertTrue(response.cookies[name]["secure"])
 
 
 class MeTests(APITestCase):
@@ -172,6 +346,27 @@ class MeTests(APITestCase):
         response = self.client.get(ME_URL)
         self.assertTrue(response.data["is_staff"])
 
+    def test_seller_and_admin_profiles_report_their_flags(self):
+        for username, flags in (
+            ("seller", {"is_seller": True}),
+            ("admin", {"is_staff": True}),
+        ):
+            with self.subTest(username=username):
+                User.objects.create_user(
+                    username=username, password="S3curePass!", **flags
+                )
+                self.client.post(
+                    LOGIN_URL, {"username": username, "password": "S3curePass!"}
+                )
+                response = self.client.get(ME_URL)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(
+                    response.data["is_seller"], flags.get("is_seller", False)
+                )
+                self.assertEqual(
+                    response.data["is_staff"], flags.get("is_staff", False)
+                )
+
 
 class RefreshTests(APITestCase):
     def setUp(self):
@@ -196,6 +391,41 @@ class RefreshTests(APITestCase):
         response = self.client.post(REFRESH_URL)
         self.assertEqual(response.status_code, 401)
 
+    def test_refresh_works_with_garbage_access_cookie(self):
+        self.client.post(LOGIN_URL, {"username": "buyer", "password": "S3curePass!"})
+        self.client.cookies["access_token"] = "garbage"
+        response = self.client.post(REFRESH_URL)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("access_token", response.cookies)
+        self.assertNotEqual(response.cookies["access_token"].value, "garbage")
+
+    def test_refresh_for_inactive_user_is_401(self):
+        self.client.post(LOGIN_URL, {"username": "buyer", "password": "S3curePass!"})
+        self.user.is_active = False
+        self.user.save()
+        response = self.client.post(REFRESH_URL)
+        self.assertEqual(response.status_code, 401)
+        self.assertNotIn("access_token", response.cookies)
+
+    def test_refresh_for_deleted_user_is_401(self):
+        self.client.post(LOGIN_URL, {"username": "buyer", "password": "S3curePass!"})
+        self.user.delete()
+        response = self.client.post(REFRESH_URL)
+        self.assertEqual(response.status_code, 401)
+        self.assertNotIn("access_token", response.cookies)
+
+    def test_refresh_rejects_cross_site_origin(self):
+        self.client.post(LOGIN_URL, {"username": "buyer", "password": "S3curePass!"})
+        response = self.client.post(REFRESH_URL, HTTP_ORIGIN="http://evil.example")
+        self.assertEqual(response.status_code, 403)
+        self.assertNotIn("access_token", response.cookies)
+
+    def test_refresh_allows_same_origin(self):
+        self.client.post(LOGIN_URL, {"username": "buyer", "password": "S3curePass!"})
+        response = self.client.post(REFRESH_URL, HTTP_ORIGIN="http://localhost")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("access_token", response.cookies)
+
 
 class LogoutTests(APITestCase):
     def test_logout_clears_cookies_and_deauthenticates(self):
@@ -208,12 +438,51 @@ class LogoutTests(APITestCase):
             self.assertEqual(response.cookies[name].value, "")
         self.assertEqual(self.client.get(ME_URL).status_code, 401)
 
+    def test_logout_works_with_garbage_access_cookie(self):
+        self.client.cookies["access_token"] = "garbage"
+        response = self.client.post(LOGOUT_URL)
+        self.assertEqual(response.status_code, 204)
+        for name in ("access_token", "refresh_token"):
+            self.assertEqual(response.cookies[name].value, "")
+
+    def test_logout_rejects_cross_site_origin(self):
+        response = self.client.post(LOGOUT_URL, HTTP_ORIGIN="http://evil.example")
+        self.assertEqual(response.status_code, 403)
+
+    def test_logout_allows_same_origin(self):
+        response = self.client.post(LOGOUT_URL, HTTP_ORIGIN="http://localhost")
+        self.assertEqual(response.status_code, 204)
+
+
+class SameOriginTests(TestCase):
+    def request(self, origin=None):
+        meta = {} if origin is None else {"HTTP_ORIGIN": origin}
+        return SimpleNamespace(META=meta)
+
+    def test_allows_missing_origin(self):
+        self.assertTrue(SameOrigin().has_permission(self.request(), None))
+
+    def test_allows_allowed_host(self):
+        for origin in ("http://localhost", "http://localhost:3000"):
+            with self.subTest(origin=origin):
+                self.assertTrue(SameOrigin().has_permission(self.request(origin), None))
+
+    def test_rejects_other_origin_null_and_malformed(self):
+        for origin in ("http://evil.example", "null", "not a url", "http://[::1"):
+            with self.subTest(origin=origin):
+                self.assertFalse(
+                    SameOrigin().has_permission(self.request(origin), None)
+                )
+
 
 class PermissionTests(TestCase):
     def setUp(self):
         self.buyer = User.objects.create_user(username="buyer", password="x")
         self.seller = User.objects.create_user(
             username="seller", password="x", is_seller=True
+        )
+        self.other_seller = User.objects.create_user(
+            username="other-seller", password="x", is_seller=True
         )
         self.admin = User.objects.create_user(
             username="admin", password="x", is_staff=True
@@ -227,6 +496,7 @@ class PermissionTests(TestCase):
         permission = IsSeller()
         self.assertFalse(permission.has_permission(self.request(self.anonymous), None))
         self.assertFalse(permission.has_permission(self.request(self.buyer), None))
+        self.assertFalse(permission.has_permission(self.request(self.admin), None))
         self.assertTrue(permission.has_permission(self.request(self.seller), None))
 
     def test_is_admin_user(self):
@@ -247,11 +517,21 @@ class PermissionTests(TestCase):
             permission.has_permission(self.request(self.anonymous, "POST"), None)
         )
 
+    def test_seller_or_read_only_allows_buyer_safe_methods(self):
+        permission = IsSellerOrReadOnly()
+        for method in ("GET", "HEAD", "OPTIONS"):
+            with self.subTest(method=method):
+                self.assertTrue(
+                    permission.has_permission(self.request(self.buyer, method), None)
+                )
+
     def test_seller_or_read_only_denies_buyer_unsafe(self):
         permission = IsSellerOrReadOnly()
-        self.assertFalse(
-            permission.has_permission(self.request(self.buyer, "POST"), None)
-        )
+        for method in ("POST", "PUT", "PATCH", "DELETE"):
+            with self.subTest(method=method):
+                self.assertFalse(
+                    permission.has_permission(self.request(self.buyer, method), None)
+                )
 
     def test_seller_or_read_only_allows_seller_unsafe(self):
         permission = IsSellerOrReadOnly()
@@ -259,10 +539,26 @@ class PermissionTests(TestCase):
             permission.has_permission(self.request(self.seller, "POST"), None)
         )
 
+    def test_seller_or_read_only_denies_admin_unsafe(self):
+        permission = IsSellerOrReadOnly()
+        for method in ("POST", "PUT", "PATCH", "DELETE"):
+            with self.subTest(method=method):
+                self.assertFalse(
+                    permission.has_permission(self.request(self.admin, method), None)
+                )
+
+    def test_seller_or_read_only_allows_admin_safe_methods(self):
+        permission = IsSellerOrReadOnly()
+        self.assertTrue(
+            permission.has_permission(self.request(self.admin, "GET"), None)
+        )
+
     def test_object_permission_allows_owner_and_denies_other_seller(self):
         permission = IsSellerOrReadOnly()
         own = SimpleNamespace(seller_id=self.seller.id)
-        other = SimpleNamespace(seller_id=self.buyer.id)
+        other = SimpleNamespace(seller_id=self.other_seller.id)
+        self.assertNotEqual(self.seller.id, self.other_seller.id)
+
         self.assertTrue(
             permission.has_object_permission(
                 self.request(self.seller, "PATCH"), None, own
@@ -275,6 +571,30 @@ class PermissionTests(TestCase):
         )
         self.assertTrue(
             permission.has_object_permission(
+                self.request(self.other_seller, "PATCH"), None, other
+            )
+        )
+        self.assertFalse(
+            permission.has_object_permission(
+                self.request(self.other_seller, "PATCH"), None, own
+            )
+        )
+        self.assertTrue(
+            permission.has_object_permission(
                 self.request(self.buyer, "GET"), None, other
+            )
+        )
+
+    def test_object_permission_allows_anonymous_safe_methods(self):
+        permission = IsSellerOrReadOnly()
+        product = SimpleNamespace(seller_id=self.seller.id)
+        self.assertTrue(
+            permission.has_object_permission(
+                self.request(self.anonymous, "GET"), None, product
+            )
+        )
+        self.assertFalse(
+            permission.has_object_permission(
+                self.request(self.anonymous, "PATCH"), None, product
             )
         )

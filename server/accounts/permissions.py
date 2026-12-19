@@ -1,4 +1,25 @@
+from urllib.parse import urlsplit
+
+from django.conf import settings
 from rest_framework.permissions import SAFE_METHODS, BasePermission
+
+
+class SameOrigin(BasePermission):
+    """Reject cross-site POSTs. Requests without an Origin header are allowed.
+
+    ALLOWED_HOSTS must list explicit hostnames: leading-dot wildcards and `*`
+    are not expanded by this check.
+    """
+
+    def has_permission(self, request, view):
+        origin = request.META.get("HTTP_ORIGIN")
+        if origin is None:
+            return True
+        try:
+            hostname = urlsplit(origin).hostname
+        except ValueError:
+            return False
+        return bool(hostname) and hostname in settings.ALLOWED_HOSTS
 
 
 class IsSeller(BasePermission):
