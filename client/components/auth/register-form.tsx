@@ -1,0 +1,155 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, type FormEvent } from "react";
+import {
+  parseAuthError,
+  type AuthFormErrors,
+} from "@/components/auth/form-errors";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useMe, useRegister } from "@/lib/auth";
+
+export function RegisterForm() {
+  const router = useRouter();
+  const { data: user } = useMe();
+  const register = useRegister();
+  const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [errors, setErrors] = useState<AuthFormErrors>({ fields: {} });
+
+  // Covers "already signed in" and the redirect right after a successful signup.
+  useEffect(() => {
+    if (user) {
+      router.replace("/");
+    }
+  }, [user, router]);
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (register.isPending) {
+      return;
+    }
+
+    const fields: AuthFormErrors["fields"] = {};
+    if (!username.trim()) {
+      fields.username = "Username is required.";
+    }
+    if (!email.trim()) {
+      fields.email = "Email is required.";
+    } else if (!email.includes("@")) {
+      fields.email = "Enter a valid email address.";
+    }
+    if (!password) {
+      fields.password = "Password is required.";
+    } else if (password.length < 8) {
+      fields.password = "Password must be at least 8 characters.";
+    }
+    if (Object.keys(fields).length > 0) {
+      setErrors({ fields });
+      return;
+    }
+
+    setErrors({ fields: {} });
+    register.mutate(
+      { username: username.trim(), email: email.trim(), password },
+      { onError: (error) => setErrors(parseAuthError(error)) },
+    );
+  };
+
+  return (
+    <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="register-username">Username</Label>
+        <Input
+          id="register-username"
+          name="username"
+          autoComplete="username"
+          value={username}
+          onChange={(event) => setUsername(event.target.value)}
+          disabled={register.isPending}
+          aria-invalid={errors.fields.username ? true : undefined}
+          aria-describedby={
+            errors.fields.username ? "register-username-error" : undefined
+          }
+        />
+        {errors.fields.username ? (
+          <p id="register-username-error" className="text-xs text-destructive">
+            {errors.fields.username}
+          </p>
+        ) : null}
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="register-email">Email</Label>
+        <Input
+          id="register-email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          disabled={register.isPending}
+          aria-invalid={errors.fields.email ? true : undefined}
+          aria-describedby={
+            errors.fields.email ? "register-email-error" : undefined
+          }
+        />
+        {errors.fields.email ? (
+          <p id="register-email-error" className="text-xs text-destructive">
+            {errors.fields.email}
+          </p>
+        ) : null}
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="register-password">Password</Label>
+        <Input
+          id="register-password"
+          name="password"
+          type="password"
+          autoComplete="new-password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          disabled={register.isPending}
+          aria-invalid={errors.fields.password ? true : undefined}
+          aria-describedby={
+            errors.fields.password ? "register-password-error" : undefined
+          }
+        />
+        {errors.fields.password ? (
+          <p id="register-password-error" className="text-xs text-destructive">
+            {errors.fields.password}
+          </p>
+        ) : null}
+      </div>
+
+      {errors.form ? (
+        <p
+          role="alert"
+          className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive"
+        >
+          {errors.form}
+        </p>
+      ) : null}
+
+      <Button
+        type="submit"
+        disabled={register.isPending}
+        className="h-10 w-full"
+      >
+        {register.isPending ? "Creating account…" : "Create account"}
+      </Button>
+
+      <p className="text-center text-sm text-muted-foreground">
+        Already have an account?{" "}
+        <Link href="/login" className="font-medium text-primary hover:underline">
+          Sign in
+        </Link>
+      </p>
+    </form>
+  );
+}

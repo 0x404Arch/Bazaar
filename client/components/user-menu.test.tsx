@@ -1,0 +1,112 @@
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AccountView } from "@/components/account-view";
+import { UserMenu } from "@/components/user-menu";
+import {
+  jsonResponse,
+  mockAnonymousSession,
+  mockFetch,
+  noContentResponse,
+  renderWithClient,
+} from "@/test-utils";
+
+const { routerMock } = vi.hoisted(() => ({
+  routerMock: { replace: vi.fn(), push: vi.fn(), refresh: vi.fn() },
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => routerMock,
+  usePathname: () => "/",
+}));
+
+const alice = {
+  id: 1,
+  username: "alice",
+  email: "alice@example.com",
+  is_seller: false,
+  is_staff: false,
+};
+
+beforeEach(() => {
+  routerMock.replace.mockClear();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("UserMenu", () => {
+  it("links anonymous visitors to the login page", async () => {
+    mockAnonymousSession();
+    renderWithClient(<UserMenu />);
+
+    const login = await screen.findByRole("link", { name: "Log in" });
+    expect(login).toHaveAttribute("href", "/login");
+  });
+
+  it("shows the account menu for a signed-in user", async () => {
+    mockFetch((url) => (url === "/api/auth/me" ? jsonResponse(alice) : undefined));
+    renderWithClient(<UserMenu />);
+
+    const trigger = await screen.findByRole("button", {
+      name: "Account menu for alice",
+    });
+    expect(trigger).toHaveAttribute("aria-haspopup", "menu");
+    expect(screen.queryByRole("link", { name: "Log in" })).not.toBeInTheDocument();
+  });
+
+  it("opens the menu and logs out", async () => {
+    const fetchMock = mockFetch((url) => {
+      if (url === "/api/auth/me") return jsonResponse(alice);
+      if (url === "/api/auth/logout") return noContentResponse();
+      return undefined;
+    });
+    renderWithClient(<UserMenu />);
+
+    const trigger = await screen.findByRole("button", {
+      name: "Account menu for alice",
+    });
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
+
+    expect(await screen.findByText("Signed in as alice")).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /account/i })).toHaveAttribute(
+      "href",
+      "/account",
+    );
+
+    fireEvent.click(screen.getByRole("menuitem", { name: /log out/i }));
+
+    await waitFor(() =>
+      expect(routerMock.replace).toHaveBeenCalledWith("/"),
+    );
+    expect(fetchMock.mock.calls.map(([url]) => url)).toContain(
+      "/api/auth/logout",
+    );
+  });
+
+  it("navigates home once when logging out with AccountView mounted", async () => {
+    mockFetch((url) => {
+      if (url === "/api/auth/me") return jsonResponse(alice);
+      if (url === "/api/auth/logout") return noContentResponse();
+      return undefined;
+    });
+    renderWithClient(
+      <>
+        <UserMenu />
+        <AccountView />
+      </>,
+    );
+
+    const trigger = await screen.findByRole("button", {
+      name: "Account menu for alice",
+    });
+    expect(await screen.findByText("alice")).toBeInTheDocument();
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /log out/i }));
+
+    await waitFor(() =>
+      expect(routerMock.replace).toHaveBeenCalledWith("/"),
+    );
+    expect(routerMock.replace).toHaveBeenCalledTimes(1);
+  });
+});
