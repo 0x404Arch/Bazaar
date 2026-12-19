@@ -4,7 +4,7 @@ Order matters; there are no dates. Tick the boxes as you go.
 
 There are two tracks. The **app track** builds the product. The **AWS track** is done by hand and moves from one EC2 server to RDS, S3, CloudFront, ECS and automated deployments. Each AWS step needs something from the app track first, and the checkpoints below show where.
 
-**Current phase:** 1 (Accounts, auth and roles)
+**Current phase:** Phase 1 (Accounts, auth and roles) is complete. Next: Phase 2 (Catalog), not started.
 
 ---
 
@@ -30,12 +30,12 @@ Done when: one command starts everything, and CI is green.
 
 Goal: people can sign up, log in, and are limited by role.
 
-- [ ] Decide the role model and JWT storage (see Open decisions)
-- [ ] Register, login, token refresh and logout endpoints
-- [ ] `IsAuthenticated` as the default permission, plus role and ownership permission classes
-- [ ] Admin onboards sellers in the Django admin
-- [ ] Frontend: login and register pages, auth state, user menu, protected routes
-- [ ] Tests for each role: anonymous, buyer, seller, another seller, admin
+- [x] Decide the role model and JWT storage (see Open decisions)
+- [x] Register, login, token refresh and logout endpoints
+- [x] `IsAuthenticated` as the default permission, plus role and ownership permission classes
+- [x] Admin onboards sellers in the Django admin
+- [x] Frontend: login and register pages, auth state, user menu, protected routes
+- [x] Tests for each role: anonymous, buyer, seller, another seller, admin
 
 Done when: a buyer can become a seller only through the admin, and the role tests pass.
 
@@ -109,8 +109,8 @@ Rules for every step: no secrets in the repo, least-privilege access, and rememb
 
 Decide these before the phase that needs them.
 
-- **Role model** (Phase 1): suggested default is an `is_seller` flag on the user, with the admin as `is_staff`.
-- **JWT storage in the browser** (Phase 1): decide how the token is kept and sent, and write it in `AGENTS.md`.
+- **Role model** (Phase 1): decided. Roles are flags on `accounts.User`: seller is `is_seller`, admin is `is_staff`; any authenticated user is a buyer. See "Auth and roles" in `AGENTS.md`.
+- **JWT storage in the browser** (Phase 1): decided. Tokens live only in httpOnly cookies (`access_token`, `refresh_token`), never in JavaScript-readable storage or response bodies. See "Auth and roles" in `AGENTS.md`.
 - **Cart location** (Phase 3): in the browser with Zustand, or stored on the server.
 - **Order statuses** (Phase 3): which states an order can be in.
 - **"Purchase orders"** (Phase 4): orders buyers place, or restock orders sellers create? These are different features.

@@ -8,7 +8,7 @@ Bazaar is a multi-vendor online marketplace where local sellers list products an
 
 > It is also a learning project for **deploying on AWS**: the app starts on a single EC2 server and moves step by step to RDS, S3, CloudFront, ECS and automated deployments.
 
-**Status:** in progress, currently Phase 1 (accounts, auth and roles). See [ROADMAP.md](ROADMAP.md).
+**Status:** in progress, Phase 1 (accounts, auth and roles) is complete; Phase 2 (catalog) is next. See [ROADMAP.md](ROADMAP.md).
 
 ## Features
 
