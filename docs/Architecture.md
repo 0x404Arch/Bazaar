@@ -1,0 +1,380 @@
+# Bazaar: Architecture and System Design
+
+This document describes how Bazaar is built and how it will be deployed. Most of the code is not written yet, so everything here is the **target design**. Items marked *proposed* are not built or not final. Open decisions are listed at the end and in [ROADMAP.md](ROADMAP.md).
+
+## 1. Goals and constraints
+
+| Goal | How the design meets it |
+|---|---|
+| Never sell the last item twice | Checkout runs in one PostgreSQL transaction with row locks |
+| Modular and maintainable | A modular monolith: a separate frontend and one Django backend split into small apps |
+| Easy to test | Thin views, business rules in service functions, tests run against a real PostgreSQL container |
+| Simple code, few lines | Standard Django, DRF and Next.js patterns. No extra layers or services without a reason |
+| Learn AWS step by step | The same containers run locally and on AWS. Each AWS service is added one at a time |
+| No Redis for now | Not needed at the current scale. PostgreSQL does the locking |
+
+## 2. System context
+
+Who uses the system and what it talks to.
+
+```mermaid
+flowchart LR
+    buyer([Buyer])
+    seller([Seller])
+    admin([Admin])
+
+    subgraph bazaar["Bazaar"]
+        client["Next.js client"]
+        api["Django REST API"]
+        dadmin["Django admin"]
+        db[("PostgreSQL")]
+    end
+
+    media[("Image storage")]
+
+    buyer --> client
+    seller --> client
+    admin --> dadmin
+    client -->|"HTTPS JSON with JWT"| api
+    api --> db
+    dadmin --> db
+    api --> media
+```
+
+- Buyers and sellers use the same Next.js app. One account can be both.
+- The admin onboards sellers in the Django admin.
+- Product images live on local disk at first and move to S3 later.
+
+## 3. Runtime view (local, Docker Compose)
+
+The whole project runs in containers. Service names are assumed to be `client`, `server` and `db`.
+
+```mermaid
+flowchart LR
+    browser([Browser])
+
+    subgraph compose["Docker Compose"]
+        client["client<br/>Next.js"]
+        server["server<br/>Django and DRF"]
+        db[("db<br/>PostgreSQL")]
+        vol[("Database volume")]
+    end
+
+    browser -->|"pages"| client
+    browser -->|"API calls from the browser"| server
+    client -->|"server-side fetches by service name"| server
+    server --> db
+    db --- vol
+```
+
+| Service | Role | Notes |
+|---|---|---|
+| `client` | Serves the Next.js app | Server Components call the API over the Compose network. Browser code calls the public URL |
+| `server` | Django REST API and the Django admin | Stateless: no session state kept in the container |
+| `db` | PostgreSQL | Data lives in a volume. Deleting the volume deletes the data |
+
+## 4. Backend architecture
+
+### Request path
+
+Every API request passes the same layers, in this order.
+
+```mermaid
+flowchart TB
+    req["HTTP request"] --> urls["URL router"]
+    urls --> auth["JWT authentication"]
+    auth --> perm["Permission classes<br/>role and ownership"]
+    perm --> view["ViewSet<br/>thin"]
+    view --> ser["Serializer<br/>validation and output shape"]
+    view --> svc["Service functions<br/>business rules and transactions"]
+    svc --> models["Models and ORM"]
+    ser --> models
+    models --> db[("PostgreSQL")]
+```
+
+### Django apps (proposed)
+
+```mermaid
+flowchart LR
+    orders --> catalog
+    orders --> accounts
+    catalog --> accounts
+```
+
+| App | Responsibility |
+|---|---|
+| `accounts` | Custom user model, seller flag, register, login and token endpoints |
+| `catalog` | Categories, products, images, stock updates, search and filters |
+| `orders` | Orders, order items, and the `place_order` checkout service |
+
+Dependencies point one way only (`orders` knows about `catalog`, never the reverse). The app names are a proposal and can change before the first migration.
+
+### Backend rules
+
+- **Views stay thin.** Business rules live in model methods or small service functions, in one place.
+- **Secure by default.** `IsAuthenticated` is the default permission. Public endpoints are marked explicitly.
+- **Private lists are filtered in the queryset.** Object-level checks only cover detail routes.
+- **Lists are paginated** and use `select_related` / `prefetch_related` to avoid N+1 queries.
+
+## 5. Frontend architecture
+
+```mermaid
+flowchart TB
+    pages["Pages and layouts<br/>Server Components by default"] --> ui["UI components<br/>shadcn/ui and Tailwind"]
+    pages --> cc["Client Components<br/>interactivity only"]
+    cc --> query["TanStack Query<br/>server data"]
+    cc --> store["Zustand<br/>shared client state, such as the cart"]
+    query --> fetchers["API functions<br/>plain fetch"]
+    pages -->|"server-side fetch"| fetchers
+    fetchers --> api["Django REST API"]
+```
+
+### Pages (planned, from the UI mockup)
+
+| Page | Notes |
+|---|---|
+| Home | Hero, category row, Top Picks, search |
+| Product list | Category filter, search, pagination |
+| Product detail | Add to cart |
+| Cart and checkout | Order confirmation |
+| Orders | A buyer's history |
+| Login and register | JWT sign-in |
+| Become a seller | Entry point for the admin onboarding |
+| Seller dashboard | Products, inventory, received orders |
+
+### Where state lives
+
+| State | Where |
+|---|---|
+| Data from the API | TanStack Query (server data) or a Server Component fetch |
+| Shared UI state (for example the cart) | Zustand |
+| Form and component state | Local `useState` and React Hook Form |
+
+Server data is never copied into Zustand.
+
+## 6. Data model (proposed)
+
+```mermaid
+erDiagram
+    USER ||--o{ PRODUCT : sells
+    CATEGORY ||--o{ PRODUCT : contains
+    USER ||--o{ ORDER : places
+    ORDER ||--|{ ORDER_ITEM : contains
+    PRODUCT ||--o{ ORDER_ITEM : "ordered as"
+
+    USER {
+        int id PK
+        bool is_seller
+        bool is_staff
+    }
+    CATEGORY {
+        int id PK
+        string name
+    }
+    PRODUCT {
+        int id PK
+        int seller_id FK
+        int category_id FK
+        string name
+        string description
+        decimal price
+        int stock
+        string image
+    }
+    ORDER {
+        int id PK
+        int buyer_id FK
+        string status
+        datetime created_at
+    }
+    ORDER_ITEM {
+        int id PK
+        int order_id FK
+        int product_id FK
+        int quantity
+        decimal price
+    }
+```
+
+- `is_seller` and `is_staff` are the suggested role flags. The role model is still an open decision.
+- `stock` is a positive integer, so PostgreSQL rejects negative values even if the code has a bug.
+- `ORDER_ITEM.price` copies the product price at purchase time, so later price changes do not alter past orders.
+- Order statuses are not decided yet.
+
+## 7. Key flows
+
+### Authorization
+
+```mermaid
+flowchart TD
+    r["Request"] --> a{"Valid JWT?"}
+    a -- "No" --> pub{"Public endpoint?"}
+    pub -- "Yes" --> ok["Allow"]
+    pub -- "No" --> e401["401 Unauthorized"]
+    a -- "Yes" --> role{"Role allowed?"}
+    role -- "No" --> e403["403 Forbidden"]
+    role -- "Yes" --> own{"Detail route on someone else's object?"}
+    own -- "Yes" --> e403
+    own -- "No" --> ok
+```
+
+The server is the only real check. The UI hides actions by role for convenience.
+
+### Login
+
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant C as Next.js client
+    participant A as Django API
+    participant D as PostgreSQL
+
+    U->>C: Enter email and password
+    C->>A: POST login
+    A->>D: Look up the user
+    D-->>A: User record
+    A-->>C: Access and refresh tokens
+    Note over C: Where the token is stored is an open decision
+    C->>A: Later requests with the access token
+    A-->>C: Data for that user and role
+```
+
+### Checkout with concurrent buyers
+
+Two buyers order the last item at the same time. Only one succeeds.
+
+```mermaid
+sequenceDiagram
+    actor A as Buyer A
+    actor B as Buyer B
+    participant API as Django API
+    participant DB as PostgreSQL
+
+    A->>API: Checkout
+    B->>API: Checkout
+    API->>DB: A begins and locks the product row
+    Note over DB: A holds the row lock
+    API->>DB: B begins and asks for the same lock
+    Note over DB: B waits
+    DB-->>API: A reads stock = 1
+    API->>DB: A sets stock to 0, creates the order, commits
+    Note over DB: Lock released
+    DB-->>API: B reads stock = 0
+    API->>DB: B rolls back
+    API-->>A: Order confirmed
+    API-->>B: Out of stock
+```
+
+Rules that make this safe:
+
+- The whole checkout is one transaction (`transaction.atomic`).
+- Rows are locked with `select_for_update()`, always in the same order (by id) to avoid deadlocks.
+- Stock is checked after the lock is taken, never before.
+- No payment or email calls happen while locks are held.
+- This needs PostgreSQL. SQLite ignores row locks.
+
+## 8. Deployment architecture
+
+### Step 1: one EC2 server
+
+The same containers as local development, on a single instance.
+
+```mermaid
+flowchart LR
+    users([Users]) --> ec2
+
+    subgraph ec2["EC2 instance"]
+        client["client"]
+        server["server"]
+        db[("db")]
+        disk[("Local disk<br/>images and data")]
+    end
+
+    server --> db
+    server --> disk
+```
+
+### Target: managed services
+
+The end state of the AWS track.
+
+```mermaid
+flowchart LR
+    users([Users]) --> cf["CloudFront"]
+    cf --> s3[("S3<br/>product images")]
+    cf --> alb["Load balancer"]
+    alb --> clientsvc
+
+    subgraph ecs["ECS"]
+        clientsvc["client service"]
+        serversvc["server service"]
+    end
+
+    alb --> serversvc
+    serversvc --> rds[("RDS PostgreSQL")]
+    serversvc --> s3
+    registry["Container registry"] -.-> ecs
+```
+
+The load balancer and registry are the usual choices for ECS. Confirm them when you reach that step. Whether CloudFront also fronts the frontend is optional.
+
+### How each AWS step changes the system
+
+| Step | Change | Needs first |
+|---|---|---|
+| D1 EC2 | Run the Compose stack on one server | Catalog working |
+| D2 RDS | Replace the `db` container with managed PostgreSQL | D1 |
+| D3 S3 | Move product images from local disk to S3 | Image upload, D1 |
+| D4 CloudFront | Serve images through a CDN | D3 |
+| D5 ECS | Run the `client` and `server` containers as services | Stable Dockerfiles, D2 |
+| D6 Automation | GitHub Actions builds and deploys | Tests in CI, D5 |
+
+### CI/CD pipeline (target)
+
+```mermaid
+flowchart LR
+    pr["Pull request"] --> lint["Lint and type check"]
+    lint --> test["Tests<br/>against PostgreSQL"]
+    test --> merge["Merge to main"]
+    merge --> build["Build images"]
+    build --> push["Push to registry"]
+    push --> deploy["Deploy to ECS"]
+```
+
+Lint and tests come first, in Phase 0. Build, push and deploy are added in step D6.
+
+## 9. Design decisions
+
+| Decision | Why | Revisit when |
+|---|---|---|
+| Separate Next.js and Django | Each scales and deploys on its own | Never needed for this size |
+| Modular monolith, not microservices | One database transaction is the simplest way to make checkout correct | A module needs to scale separately |
+| Row locking in PostgreSQL, not Redis | The data and the lock live in the same place | Contention shows up in measurements |
+| Stateless API with JWT | Any container can serve any request | Sessions or revocation are needed |
+| Images in object storage (S3) | Containers are disposable. Local disk does not work with more than one server container | Before running two `server` containers |
+| Same containers everywhere | What runs locally is what runs on AWS | Never |
+| AWS set up by hand | The goal is to learn each service | After the learning goals are met |
+
+### Not now
+
+Redis or other caching, background job queues, a payment gateway, email notifications, and multi-region setups. Add them only when a phase needs them.
+
+## 10. Testing strategy
+
+| Layer | What is tested | How |
+|---|---|---|
+| Backend API | Each endpoint for success, 401, 403, other seller's object and invalid data | DRF `APITestCase` |
+| Backend rules | Services and permissions, per role | Django tests against the PostgreSQL container |
+| Concurrency | The last item bought twice at once | `TransactionTestCase` with threads |
+| Frontend | Components, forms, loading and error states | The runner configured in `client/` |
+
+## 11. Open decisions
+
+- **Role model:** suggested `is_seller` on the user, with the admin as `is_staff`.
+- **JWT storage in the browser.**
+- **Cart location:** browser (Zustand) or server.
+- **Order statuses.**
+- **Meaning of "purchase orders":** orders buyers place, or restock orders sellers create.
+- **Payments:** start with cash on delivery, or add a gateway.
+
+---
