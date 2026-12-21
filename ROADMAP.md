@@ -4,7 +4,7 @@ Order matters; there are no dates. Tick the boxes as you go.
 
 There are two tracks. The **app track** builds the product. The **AWS track** is done by hand and moves from one EC2 server to RDS, S3, CloudFront, ECS and automated deployments. Each AWS step needs something from the app track first, and the checkpoints below show where.
 
-**Current phase:** Phase 2 (Catalog) is complete. Next: Phase 3 (Cart and checkout).
+**Current phase:** Phase 3 (Cart and checkout) is complete. Next: Phase 4 (Seller tools).
 
 ---
 
@@ -57,13 +57,13 @@ Done when: a seller adds a product and a buyer finds it from the home page.
 
 Goal: buy products without ever selling the same last item twice.
 
-- [ ] Decide where the cart lives (see Open decisions)
-- [ ] `place_order` in one transaction with row locking (`checkout-concurrency` skill)
-- [ ] Orders and order items, with statuses
-- [ ] Concurrency test: the last item bought twice, run on PostgreSQL
-- [ ] Frontend: cart, checkout, order confirmation, order history
-- [ ] Wire the product card's Add button (currently a link to the product detail page) to the cart, so its accessible name matches the action
-- [ ] Run `/audit-checkout`
+- [x] Decide where the cart lives (see Open decisions)
+- [x] `place_order` in one transaction with row locking (`checkout-concurrency` skill)
+- [x] Orders and order items, with statuses
+- [x] Concurrency test: the last item bought twice, run on PostgreSQL
+- [x] Frontend: cart, checkout, order confirmation, order history
+- [x] Wire the product card's Add button (currently a link to the product detail page) to the cart, so its accessible name matches the action
+- [x] Run `/audit-checkout`
 
 Done when: the concurrency test passes and the audit has no open findings.
 
@@ -115,10 +115,10 @@ Decide these before the phase that needs them.
 
 - **Role model** (Phase 1): decided. Roles are flags on `accounts.User`: seller is `is_seller`, admin is `is_staff`; any authenticated user is a buyer. See "Auth and roles" in `AGENTS.md`.
 - **JWT storage in the browser** (Phase 1): decided. Tokens live only in httpOnly cookies (`access_token`, `refresh_token`), never in JavaScript-readable storage or response bodies. See "Auth and roles" in `AGENTS.md`.
-- **Cart location** (Phase 3): in the browser with Zustand, or stored on the server.
-- **Order statuses** (Phase 3): which states an order can be in.
+- **Cart location** (Phase 3): decided. The cart lives in the browser in Zustand (persisted to `localStorage`); checkout sends only product ids and quantities, and the server recomputes every price and total inside the locked transaction.
+- **Order statuses** (Phase 3): decided. `pending`, `confirmed`, `shipped`, `delivered`, `cancelled`. Phase 3 creates `pending`; Phase 4 changes the rest.
 - **"Purchase orders"** (Phase 4): orders buyers place, or restock orders sellers create? These are different features.
-- **Payments** (Phase 3): the mockup mentions UPI, cards and cash on delivery. Starting with cash on delivery avoids a payment gateway.
+- **Payments** (Phase 3): decided. Cash on delivery only, so no payment gateway. The mockup's Razorpay line becomes "Secure Checkout · Cash on Delivery".
 
 ## Not now
 
