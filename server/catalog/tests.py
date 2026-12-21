@@ -1,0 +1,782 @@
+import shutil
+import tempfile
+from decimal import Decimal
+from io import BytesIO
+
+from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
+from django.urls import reverse
+from PIL import Image
+from rest_framework.test import APITestCase
+
+from .models import Category, Product
+
+User = get_user_model()
+
+CATEGORY_LIST_URL = "/api/categories/"
+PRODUCT_LIST_URL = "/api/products/"
+MINE_URL = "/api/products/mine/"
+
+MEDIA_ROOT = tempfile.mkdtemp()
+
+SEEDED_SLUGS = [
+    "fresh-produce",
+    "groceries",
+    "fashion",
+    "home-living",
+    "electronics",
+    "beauty-care",
+    "sports",
+]
+
+PRODUCT_FIELDS = {
+    "id",
+    "name",
+    "description",
+    "price",
+    "stock",
+    "category",
+    "category_name",
+    "category_slug",
+    "seller",
+    "seller_username",
+    "image_url",
+    "created_at",
+    "updated_at",
+}
+
+
+def tearDownModule():
+    shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
+
+
+def make_image(name="product.png", size=(8, 8), padding=0):
+    buffer = BytesIO()
+    Image.new("RGB", size, "red").save(buffer, format="PNG")
+    return SimpleUploadedFile(
+        name, buffer.getvalue() + b"\0" * padding, content_type="image/png"
+    )
+
+
+@override_settings(MEDIA_ROOT=MEDIA_ROOT)
+class CategoryApiTests(APITestCase):
+    def test_anonymous_list_returns_seeded_categories_in_order(self):
+        response = self.client.get(CATEGORY_LIST_URL)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 7)
+        self.assertEqual(
+            [row["slug"] for row in response.data["results"]], SEEDED_SLUGS
+        )
+        self.assertEqual(
+            set(response.data["results"][0]),
+            {"id", "name", "slug", "product_count"},
+        )
+        self.assertEqual(response.data["results"][0]["name"], "Fresh Produce")
+        self.assertEqual(response.data["results"][0]["product_count"], 0)
+
+    def test_product_count_includes_out_of_stock_products(self):
+        seller = User.objects.create_user(
+            username="seller", password="pw", is_seller=True
+        )
+        produce = Category.objects.get(slug="fresh-produce")
+        for name, stock in (("Apples", 3), ("Pears", 0)):
+            Product.objects.create(
+                seller=seller,
+                category=produce,
+                name=name,
+                price=Decimal("1.00"),
+                stock=stock,
+            )
+
+        response = self.client.get(CATEGORY_LIST_URL)
+
+        self.assertEqual(response.status_code, 200)
+        counts = {row["slug"]: row["product_count"] for row in response.data["results"]}
+        self.assertEqual(counts["fresh-produce"], 2)
+        self.assertEqual(counts["groceries"], 0)
+        self.assertEqual(sum(counts.values()), 2)
+
+    def test_seller_cannot_create_update_or_delete(self):
+        seller = User.objects.create_user(
+            username="seller", password="pw", is_seller=True
+        )
+        self.client.force_authenticate(seller)
+        category = Category.objects.first()
+
+        self.assertEqual(
+            self.client.post(
+                CATEGORY_LIST_URL, {"name": "Toys", "slug": "toys"}
+            ).status_code,
+            405,
+        )
+        self.assertEqual(
+            self.client.put(
+                f"{CATEGORY_LIST_URL}{category.id}/",
+                {"name": "Toys", "slug": "toys"},
+            ).status_code,
+            405,
+        )
+        self.assertEqual(
+            self.client.delete(f"{CATEGORY_LIST_URL}{category.id}/").status_code, 405
+        )
+
+    def test_admin_cannot_create_update_or_delete(self):
+        admin = User.objects.create_superuser(
+            username="admin", email="a@example.com", password="pw"
+        )
+        self.client.force_authenticate(admin)
+        category = Category.objects.first()
+
+        self.assertEqual(
+            self.client.post(
+                CATEGORY_LIST_URL, {"name": "Toys", "slug": "toys"}
+            ).status_code,
+            405,
+        )
+        self.assertEqual(
+            self.client.patch(
+                f"{CATEGORY_LIST_URL}{category.id}/", {"name": "Toys"}
+            ).status_code,
+            405,
+        )
+        self.assertEqual(
+            self.client.delete(f"{CATEGORY_LIST_URL}{category.id}/").status_code, 405
+        )
+
+
+@override_settings(MEDIA_ROOT=MEDIA_ROOT)
+class ProductReadTests(APITestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.category = Category.objects.get(slug="groceries")
+        cls.other_category = Category.objects.get(slug="sports")
+        cls.seller = User.objects.create_user(
+            username="seller", password="pw", is_seller=True
+        )
+
+    def make_product(self, **kwargs):
+        fields = {
+            "seller": self.seller,
+            "category": self.category,
+            "name": "Product",
+            "price": Decimal("10.00"),
+            "stock": 5,
+        }
+        fields.update(kwargs)
+        return Product.objects.create(**fields)
+
+    def test_anonymous_list_is_paginated(self):
+        for index in range(25):
+            self.make_product(name=f"Product {index}")
+
+        response = self.client.get(PRODUCT_LIST_URL)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(set(response.data), {"count", "next", "previous", "results"})
+        self.assertEqual(response.data["count"], 25)
+        self.assertEqual(len(response.data["results"]), 20)
+        self.assertIsNotNone(response.data["next"])
+        self.assertEqual(set(response.data["results"][0]), PRODUCT_FIELDS)
+
+    def test_list_is_newest_first(self):
+        oldest = self.make_product(name="Oldest")
+        middle = self.make_product(name="Middle")
+        newest = self.make_product(name="Newest")
+
+        response = self.client.get(PRODUCT_LIST_URL)
+
+        self.assertEqual(
+            [row["id"] for row in response.data["results"]],
+            [newest.id, middle.id, oldest.id],
+        )
+
+    def test_second_page_works(self):
+        for index in range(25):
+            self.make_product(name=f"Product {index}")
+
+        response = self.client.get(PRODUCT_LIST_URL, {"page": 2})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data["results"]), 5)
+        self.assertIsNone(response.data["next"])
+
+    def test_filter_by_category_slug(self):
+        kept = self.make_product(name="Rice")
+        self.make_product(name="Football", category=self.other_category)
+
+        response = self.client.get(PRODUCT_LIST_URL, {"category": "groceries"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([row["id"] for row in response.data["results"]], [kept.id])
+
+    def test_unknown_category_slug_returns_empty_page(self):
+        self.make_product(name="Rice")
+
+        response = self.client.get(PRODUCT_LIST_URL, {"category": "nope"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 0)
+        self.assertEqual(response.data["results"], [])
+
+    def test_filter_by_multiple_category_slugs(self):
+        rice = self.make_product(name="Rice")
+        ball = self.make_product(name="Football", category=self.other_category)
+        self.make_product(name="Shirt", category=Category.objects.get(slug="fashion"))
+
+        response = self.client.get(PRODUCT_LIST_URL, {"category": "groceries,,sports,"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [row["id"] for row in response.data["results"]], [ball.id, rice.id]
+        )
+
+    def test_price_range_bounds_are_inclusive(self):
+        self.make_product(name="Cheap", price=Decimal("5.00"))
+        mid = self.make_product(name="Mid", price=Decimal("10.00"))
+        high = self.make_product(name="High", price=Decimal("20.00"))
+
+        response = self.client.get(
+            PRODUCT_LIST_URL, {"min_price": "10", "max_price": "20.00"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            sorted(row["id"] for row in response.data["results"]),
+            sorted([mid.id, high.id]),
+        )
+
+    def test_blank_or_unparseable_price_bounds_are_ignored(self):
+        product = self.make_product(name="Rice")
+
+        for value in ("abc", "", "nan", "Infinity"):
+            with self.subTest(value=value):
+                response = self.client.get(PRODUCT_LIST_URL, {"min_price": value})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(
+                    [row["id"] for row in response.data["results"]], [product.id]
+                )
+
+    def test_extreme_price_bounds_do_not_error(self):
+        product = self.make_product(name="Rice")
+
+        cases = (
+            ("min_price", "1e1000000", []),
+            ("max_price", "1e1000000", [product.id]),
+            ("min_price", "-1e1000000", [product.id]),
+        )
+        for name, value, expected in cases:
+            with self.subTest(name=name, value=value):
+                response = self.client.get(PRODUCT_LIST_URL, {name: value})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(
+                    [row["id"] for row in response.data["results"]], expected
+                )
+
+    def test_in_stock_filter(self):
+        available = self.make_product(name="Rice", stock=2)
+        self.make_product(name="Sold out", stock=0)
+
+        for value in ("true", "TRUE", "1"):
+            with self.subTest(value=value):
+                response = self.client.get(PRODUCT_LIST_URL, {"in_stock": value})
+                self.assertEqual(
+                    [row["id"] for row in response.data["results"]], [available.id]
+                )
+
+        response = self.client.get(PRODUCT_LIST_URL, {"in_stock": "false"})
+        self.assertEqual(response.data["count"], 2)
+
+    def test_filter_by_seller_username(self):
+        other_seller = User.objects.create_user(
+            username="other", password="pw", is_seller=True
+        )
+        kept = self.make_product(name="Rice")
+        self.make_product(name="Football", seller=other_seller)
+
+        response = self.client.get(PRODUCT_LIST_URL, {"seller": "seller"})
+        unknown = self.client.get(PRODUCT_LIST_URL, {"seller": "nobody"})
+
+        self.assertEqual([row["id"] for row in response.data["results"]], [kept.id])
+        self.assertEqual(unknown.data["count"], 0)
+
+    def test_ordering_by_price_and_name(self):
+        alpha = self.make_product(name="Alpha", price=Decimal("20.00"))
+        beta = self.make_product(name="Beta", price=Decimal("5.00"))
+        gamma = self.make_product(name="Gamma", price=Decimal("10.00"))
+
+        def ids(**params):
+            response = self.client.get(PRODUCT_LIST_URL, params)
+            self.assertEqual(response.status_code, 200)
+            return [row["id"] for row in response.data["results"]]
+
+        self.assertEqual(ids(ordering="price"), [beta.id, gamma.id, alpha.id])
+        self.assertEqual(ids(ordering="-price"), [alpha.id, gamma.id, beta.id])
+        self.assertEqual(ids(ordering="name"), [alpha.id, beta.id, gamma.id])
+        self.assertEqual(ids(ordering="-name"), [gamma.id, beta.id, alpha.id])
+
+    def test_invalid_ordering_falls_back_to_newest_first(self):
+        oldest = self.make_product(name="Oldest")
+        newest = self.make_product(name="Newest")
+
+        response = self.client.get(PRODUCT_LIST_URL, {"ordering": "bogus"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [row["id"] for row in response.data["results"]], [newest.id, oldest.id]
+        )
+
+    def test_combined_filters_compose(self):
+        other_seller = User.objects.create_user(
+            username="other", password="pw", is_seller=True
+        )
+        kept = self.make_product(name="Organic Apples", price=Decimal("12.00"), stock=4)
+        self.make_product(name="Organic Apples", price=Decimal("40.00"), stock=4)
+        self.make_product(name="Organic Apples", price=Decimal("12.00"), stock=0)
+        self.make_product(
+            name="Organic Apples", price=Decimal("12.00"), category=self.other_category
+        )
+        self.make_product(
+            name="Organic Apples", price=Decimal("12.00"), seller=other_seller
+        )
+        self.make_product(name="Bread", price=Decimal("12.00"))
+
+        response = self.client.get(
+            PRODUCT_LIST_URL,
+            {
+                "search": "organic",
+                "category": "groceries",
+                "min_price": "10",
+                "max_price": "15",
+                "in_stock": "true",
+                "seller": "seller",
+                "ordering": "price",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([row["id"] for row in response.data["results"]], [kept.id])
+
+    def test_search_and_category_filters_combine(self):
+        kept = self.make_product(name="Organic Apples")
+        self.make_product(name="Organic Football", category=self.other_category)
+        self.make_product(name="Bread")
+
+        response = self.client.get(
+            PRODUCT_LIST_URL, {"category": "groceries", "search": "organic"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([row["id"] for row in response.data["results"]], [kept.id])
+
+    def test_search_matches_name_and_description_case_insensitively(self):
+        by_name = self.make_product(name="Organic Apples")
+        by_description = self.make_product(
+            name="Milk", description="Fresh and ORGANIC from the farm"
+        )
+        self.make_product(name="Bread", description="Baked daily")
+
+        response = self.client.get(PRODUCT_LIST_URL, {"search": "organic"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            sorted(row["id"] for row in response.data["results"]),
+            sorted([by_name.id, by_description.id]),
+        )
+
+    def test_detail_is_public_and_shows_related_fields(self):
+        product = self.make_product(name="Rice", description="Long grain")
+
+        response = self.client.get(f"{PRODUCT_LIST_URL}{product.id}/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["name"], "Rice")
+        self.assertEqual(response.data["category_slug"], "groceries")
+        self.assertEqual(response.data["category_name"], "Groceries")
+        self.assertEqual(response.data["seller"], self.seller.id)
+        self.assertEqual(response.data["seller_username"], "seller")
+        self.assertIsNone(response.data["image_url"])
+        self.assertNotIn("image", response.data)
+
+    def test_missing_detail_is_404(self):
+        response = self.client.get(f"{PRODUCT_LIST_URL}999999/")
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_mine_and_detail_urls_resolve(self):
+        self.assertEqual(reverse("product-mine"), MINE_URL)
+        self.assertEqual(reverse("product-list"), PRODUCT_LIST_URL)
+        self.assertEqual(reverse("product-detail", args=[1]), f"{PRODUCT_LIST_URL}1/")
+
+
+@override_settings(MEDIA_ROOT=MEDIA_ROOT)
+class ProductWriteTests(APITestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.category = Category.objects.get(slug="groceries")
+        cls.seller = User.objects.create_user(
+            username="seller", password="pw", is_seller=True
+        )
+        cls.other_seller = User.objects.create_user(
+            username="other", password="pw", is_seller=True
+        )
+        cls.buyer = User.objects.create_user(username="buyer", password="pw")
+        cls.admin = User.objects.create_superuser(
+            username="admin", email="a@example.com", password="pw"
+        )
+
+    def make_product(self, seller=None, **kwargs):
+        fields = {
+            "seller": seller or self.seller,
+            "category": self.category,
+            "name": "Product",
+            "price": Decimal("10.00"),
+            "stock": 5,
+        }
+        fields.update(kwargs)
+        return Product.objects.create(**fields)
+
+    def product_data(self, **overrides):
+        data = {
+            "name": "Rice",
+            "description": "Long grain",
+            "price": "12.50",
+            "stock": 7,
+            "category": self.category.id,
+        }
+        data.update(overrides)
+        return data
+
+    def test_seller_create_sets_seller_from_caller(self):
+        self.client.force_authenticate(self.seller)
+
+        response = self.client.post(
+            PRODUCT_LIST_URL,
+            self.product_data(seller=self.other_seller.id),
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        product = Product.objects.get()
+        self.assertEqual(product.seller, self.seller)
+        self.assertEqual(response.data["seller"], self.seller.id)
+        self.assertEqual(response.data["seller_username"], "seller")
+        self.assertEqual(response.data["category_slug"], "groceries")
+        self.assertNotIn("image", response.data)
+
+    def test_created_product_is_publicly_findable_by_search(self):
+        self.client.force_authenticate(self.seller)
+        created = self.client.post(
+            PRODUCT_LIST_URL,
+            self.product_data(name="Organic Apples"),
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201)
+
+        self.client.force_authenticate(user=None)
+        response = self.client.get(PRODUCT_LIST_URL, {"search": "organic"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(response.data["results"][0]["id"], created.data["id"])
+        self.assertEqual(response.data["results"][0]["seller_username"], "seller")
+
+    def test_seller_create_with_image(self):
+        self.client.force_authenticate(self.seller)
+
+        response = self.client.post(
+            PRODUCT_LIST_URL,
+            self.product_data(image=make_image()),
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(response.data["image_url"].startswith("/media/products/"))
+        self.assertTrue(Product.objects.get().image.name.startswith("products/"))
+
+    def test_non_image_upload_is_400(self):
+        self.client.force_authenticate(self.seller)
+        not_an_image = SimpleUploadedFile(
+            "notes.txt", b"just text", content_type="text/plain"
+        )
+
+        response = self.client.post(
+            PRODUCT_LIST_URL,
+            self.product_data(image=not_an_image),
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("image", response.data)
+        self.assertFalse(Product.objects.exists())
+
+    def test_oversized_image_is_400(self):
+        self.client.force_authenticate(self.seller)
+        oversized = make_image(padding=5 * 1024 * 1024)
+
+        response = self.client.post(
+            PRODUCT_LIST_URL,
+            self.product_data(image=oversized),
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("image", response.data)
+        self.assertFalse(Product.objects.exists())
+
+    def test_invalid_prices_are_400(self):
+        self.client.force_authenticate(self.seller)
+
+        for price in ("0", "0.00", "-1", "abc"):
+            with self.subTest(price=price):
+                response = self.client.post(
+                    PRODUCT_LIST_URL, self.product_data(price=price), format="json"
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("price", response.data)
+
+    def test_negative_stock_is_400(self):
+        self.client.force_authenticate(self.seller)
+
+        response = self.client.post(
+            PRODUCT_LIST_URL, self.product_data(stock=-1), format="json"
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("stock", response.data)
+
+    def test_missing_or_invalid_category_is_400(self):
+        self.client.force_authenticate(self.seller)
+        data = self.product_data()
+        del data["category"]
+
+        missing = self.client.post(PRODUCT_LIST_URL, data, format="json")
+        invalid = self.client.post(
+            PRODUCT_LIST_URL, self.product_data(category=999999), format="json"
+        )
+
+        self.assertEqual(missing.status_code, 400)
+        self.assertIn("category", missing.data)
+        self.assertEqual(invalid.status_code, 400)
+        self.assertIn("category", invalid.data)
+
+    def test_buyer_cannot_create(self):
+        self.client.force_authenticate(self.buyer)
+
+        response = self.client.post(
+            PRODUCT_LIST_URL, self.product_data(), format="json"
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(Product.objects.exists())
+
+    def test_anonymous_cannot_create(self):
+        response = self.client.post(
+            PRODUCT_LIST_URL, self.product_data(), format="json"
+        )
+
+        self.assertEqual(response.status_code, 401)
+        self.assertFalse(Product.objects.exists())
+
+    def test_owner_can_update_and_delete(self):
+        product = self.make_product()
+        self.client.force_authenticate(self.seller)
+
+        patch = self.client.patch(
+            f"{PRODUCT_LIST_URL}{product.id}/", {"price": "9.99"}, format="json"
+        )
+
+        self.assertEqual(patch.status_code, 200)
+        product.refresh_from_db()
+        self.assertEqual(product.price, Decimal("9.99"))
+
+        delete = self.client.delete(f"{PRODUCT_LIST_URL}{product.id}/")
+
+        self.assertEqual(delete.status_code, 204)
+        self.assertFalse(Product.objects.filter(id=product.id).exists())
+
+    def test_other_seller_cannot_update_or_delete(self):
+        product = self.make_product()
+        self.client.force_authenticate(self.other_seller)
+
+        patch = self.client.patch(
+            f"{PRODUCT_LIST_URL}{product.id}/", {"price": "1.00"}, format="json"
+        )
+        delete = self.client.delete(f"{PRODUCT_LIST_URL}{product.id}/")
+
+        self.assertEqual(patch.status_code, 403)
+        self.assertEqual(delete.status_code, 403)
+        product.refresh_from_db()
+        self.assertEqual(product.price, Decimal("10.00"))
+        self.assertEqual(product.seller, self.seller)
+
+    def test_seller_field_cannot_be_reassigned(self):
+        product = self.make_product()
+        self.client.force_authenticate(self.seller)
+
+        response = self.client.patch(
+            f"{PRODUCT_LIST_URL}{product.id}/",
+            {"seller": self.other_seller.id},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        product.refresh_from_db()
+        self.assertEqual(product.seller, self.seller)
+
+    def test_admin_without_seller_flag_cannot_write(self):
+        product = self.make_product()
+        self.client.force_authenticate(self.admin)
+
+        response = self.client.patch(
+            f"{PRODUCT_LIST_URL}{product.id}/", {"price": "1.00"}, format="json"
+        )
+
+        self.assertEqual(response.status_code, 403)
+        product.refresh_from_db()
+        self.assertEqual(product.price, Decimal("10.00"))
+
+    def test_seller_flag_removed_blocks_writes(self):
+        product = self.make_product()
+        self.client.force_authenticate(self.seller)
+        self.seller.is_seller = False
+        self.seller.save()
+
+        response = self.client.patch(
+            f"{PRODUCT_LIST_URL}{product.id}/", {"price": "1.00"}, format="json"
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_authenticated_non_owner_can_read_detail(self):
+        product = self.make_product()
+        self.client.force_authenticate(self.buyer)
+
+        response = self.client.get(f"{PRODUCT_LIST_URL}{product.id}/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["id"], product.id)
+
+    def test_patch_without_image_keeps_image(self):
+        product = self.make_product(image=make_image())
+        original_name = product.image.name
+        self.client.force_authenticate(self.seller)
+
+        response = self.client.patch(
+            f"{PRODUCT_LIST_URL}{product.id}/", {"price": "11.00"}, format="json"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        product.refresh_from_db()
+        self.assertEqual(product.image.name, original_name)
+        self.assertEqual(response.data["image_url"], f"/media/{original_name}")
+
+    def test_patch_with_null_image_clears_it(self):
+        product = self.make_product(image=make_image())
+        self.client.force_authenticate(self.seller)
+
+        response = self.client.patch(
+            f"{PRODUCT_LIST_URL}{product.id}/", {"image": None}, format="json"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.data["image_url"])
+        product.refresh_from_db()
+        self.assertFalse(product.image)
+
+    def test_delete_removes_product_from_list(self):
+        product = self.make_product(name="Rice")
+        self.client.force_authenticate(self.seller)
+        self.client.delete(f"{PRODUCT_LIST_URL}{product.id}/")
+
+        response = self.client.get(PRODUCT_LIST_URL)
+
+        self.assertEqual(response.data["count"], 0)
+
+
+@override_settings(MEDIA_ROOT=MEDIA_ROOT)
+class MineEndpointTests(APITestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.category = Category.objects.get(slug="groceries")
+        cls.seller = User.objects.create_user(
+            username="seller", password="pw", is_seller=True
+        )
+        cls.other_seller = User.objects.create_user(
+            username="other", password="pw", is_seller=True
+        )
+        cls.buyer = User.objects.create_user(username="buyer", password="pw")
+
+    def make_product(self, seller, name="Product", price=Decimal("10.00")):
+        return Product.objects.create(
+            seller=seller,
+            category=self.category,
+            name=name,
+            price=price,
+            stock=1,
+        )
+
+    def test_seller_sees_only_own_products_paginated(self):
+        mine = self.make_product(self.seller, name="Mine")
+        self.make_product(self.other_seller, name="Theirs")
+        self.client.force_authenticate(self.seller)
+
+        response = self.client.get(MINE_URL)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual([row["id"] for row in response.data["results"]], [mine.id])
+
+    def test_mine_paginates_across_pages(self):
+        first = self.make_product(self.seller, name="Product 0")
+        for index in range(1, 21):
+            self.make_product(self.seller, name=f"Product {index}")
+        self.client.force_authenticate(self.seller)
+
+        response = self.client.get(f"{MINE_URL}?page=2")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 21)
+        self.assertEqual([row["id"] for row in response.data["results"]], [first.id])
+        self.assertIsNotNone(response.data["previous"])
+        self.assertIsNone(response.data["next"])
+
+    def test_mine_search_only_returns_own_products(self):
+        mine = self.make_product(self.seller, name="Basmati Rice")
+        self.make_product(self.other_seller, name="Basmati Rice")
+        self.make_product(self.seller, name="Red Apple")
+        self.client.force_authenticate(self.seller)
+
+        response = self.client.get(f"{MINE_URL}?search=basmati")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual([row["id"] for row in response.data["results"]], [mine.id])
+
+    def test_mine_supports_ordering(self):
+        expensive = self.make_product(
+            self.seller, name="Expensive", price=Decimal("50.00")
+        )
+        cheap = self.make_product(self.seller, name="Cheap", price=Decimal("5.00"))
+        self.make_product(self.other_seller, name="Theirs", price=Decimal("1.00"))
+        self.client.force_authenticate(self.seller)
+
+        response = self.client.get(f"{MINE_URL}?ordering=price")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [row["id"] for row in response.data["results"]], [cheap.id, expensive.id]
+        )
+
+    def test_buyer_is_403(self):
+        self.client.force_authenticate(self.buyer)
+
+        response = self.client.get(MINE_URL)
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_anonymous_is_401(self):
+        response = self.client.get(MINE_URL)
+
+        self.assertEqual(response.status_code, 401)
