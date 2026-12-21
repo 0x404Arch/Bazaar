@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     "rest_framework",
     "accounts",
     "catalog",
+    "orders",
 ]
 
 MIDDLEWARE = [
