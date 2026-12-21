@@ -193,6 +193,23 @@ describe("apiFetch", () => {
     expect(withoutBody.get("Content-Type")).toBeNull();
   });
 
+  it("leaves Content-Type unset for FormData bodies", async () => {
+    const fetchMock = mockFetch(() => jsonResponse({ ok: true }));
+    const form = new FormData();
+    form.append("name", "Mug");
+
+    await apiFetch("/api/products", { method: "POST", body: form });
+    await apiFetch("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username: "alice", password: "secret" }),
+    });
+
+    const withFormData = fetchMock.mock.calls[0][1]?.headers as Headers;
+    const withJson = fetchMock.mock.calls[1][1]?.headers as Headers;
+    expect(withFormData.get("Content-Type")).toBeNull();
+    expect(withJson.get("Content-Type")).toBe("application/json");
+  });
+
   it("exposes status and parsed data on ApiError", async () => {
     mockFetch(() =>
       jsonResponse({ username: ["A user with that username already exists."] }, 400),

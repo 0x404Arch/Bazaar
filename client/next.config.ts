@@ -18,6 +18,11 @@ const nextConfig: NextConfig = {
         source: "/api/:path*",
         destination: `${apiInternalUrl}/api/:path*/`,
       },
+      {
+        // Product images are uploaded to Django and served from MEDIA_ROOT.
+        source: "/media/:path*",
+        destination: `${apiInternalUrl}/media/:path*`,
+      },
     ];
   },
   turbopack: {

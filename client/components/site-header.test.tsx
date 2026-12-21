@@ -1,7 +1,7 @@
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SiteHeader } from "@/components/site-header";
-import { mockAnonymousSession, renderWithClient } from "@/test-utils";
+import { jsonResponse, mockFetch, renderWithClient } from "@/test-utils";
 
 const { pathname } = vi.hoisted(() => ({ pathname: { current: "/" } }));
 
@@ -10,6 +10,34 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }));
 
+const categories = [
+  { id: 1, name: "Fresh Produce", slug: "fresh-produce" },
+  { id: 2, name: "Fashion", slug: "fashion" },
+];
+
+function mockHeaderSession() {
+  return mockFetch((url) => {
+    if (url === "/api/categories") {
+      return jsonResponse({
+        count: categories.length,
+        next: null,
+        previous: null,
+        results: categories,
+      });
+    }
+    if (url === "/api/auth/me") {
+      return jsonResponse(
+        { detail: "Authentication credentials were not provided." },
+        401,
+      );
+    }
+    if (url === "/api/auth/refresh") {
+      return jsonResponse({ detail: "Refresh token missing." }, 401);
+    }
+    return undefined;
+  });
+}
+
 afterEach(() => {
   pathname.current = "/";
   vi.unstubAllGlobals();
@@ -17,7 +45,7 @@ afterEach(() => {
 
 describe("SiteHeader", () => {
   it("renders the brand, nav, search, cart and login links", async () => {
-    mockAnonymousSession();
+    mockHeaderSession();
     renderWithClient(<SiteHeader />);
 
     expect(screen.getByRole("link", { name: "Bazaar home" })).toHaveAttribute(
@@ -27,17 +55,11 @@ describe("SiteHeader", () => {
     expect(screen.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Become a Seller" })).toHaveAttribute(
       "href",
-      "/account",
+      "/become-seller",
     );
     expect(
       screen.getByRole("searchbox", { name: "Search products" }),
     ).toHaveAttribute("placeholder", "Search for products…");
-
-    // Categories is a placeholder until Phase 2, not a link or button yet.
-    expect(screen.getByText("Categories")).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /categories/i }),
-    ).not.toBeInTheDocument();
 
     // Anonymous state resolves after the me query settles.
     expect(await screen.findByRole("link", { name: "Log in" })).toHaveAttribute(
@@ -46,8 +68,37 @@ describe("SiteHeader", () => {
     );
   });
 
+  it("submits the header search to the products page", () => {
+    mockHeaderSession();
+    renderWithClient(<SiteHeader />);
+
+    const searchbox = screen.getByRole("searchbox", { name: "Search products" });
+    expect(searchbox).toHaveAttribute("name", "search");
+    expect(searchbox.closest("form")).toHaveAttribute("action", "/products");
+  });
+
+  it("opens the Categories menu with links from the API", async () => {
+    mockHeaderSession();
+    renderWithClient(<SiteHeader />);
+
+    const trigger = screen.getByRole("button", { name: /categories/i });
+    expect(trigger).toHaveAttribute("aria-haspopup", "menu");
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
+
+    expect(
+      await screen.findByRole("menuitem", { name: "All products" }),
+    ).toHaveAttribute("href", "/products");
+    expect(
+      await screen.findByRole("menuitem", { name: "Fresh Produce" }),
+    ).toHaveAttribute("href", "/products?category=fresh-produce");
+    expect(screen.getByRole("menuitem", { name: "Fashion" })).toHaveAttribute(
+      "href",
+      "/products?category=fashion",
+    );
+  });
+
   it("shows a cart button without a fake count badge", async () => {
-    mockAnonymousSession();
+    mockHeaderSession();
     renderWithClient(<SiteHeader />);
 
     const cart = screen.getByRole("button", { name: "Cart" });
@@ -56,7 +107,7 @@ describe("SiteHeader", () => {
   });
 
   it("marks Home as the current page only on /", async () => {
-    mockAnonymousSession();
+    mockHeaderSession();
     pathname.current = "/";
     const first = renderWithClient(<SiteHeader />);
 

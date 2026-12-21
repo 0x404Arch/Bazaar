@@ -94,9 +94,7 @@ describe("AccountView", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Log out" }));
 
-    await waitFor(() =>
-      expect(routerMock.replace).toHaveBeenCalledWith("/"),
-    );
+    await waitFor(() => expect(routerMock.replace).toHaveBeenCalledWith("/"));
     expect(routerMock.replace).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls.map(([url]) => url)).toContain(
       "/api/auth/logout",

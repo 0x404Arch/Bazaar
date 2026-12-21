@@ -7,6 +7,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import { ApiError, apiFetch, beginLogout } from "@/lib/api";
+import { useHydrated } from "@/lib/use-hydrated";
 
 export type User = {
   id: number;
@@ -40,7 +41,13 @@ async function fetchMe(): Promise<User | null> {
 
 /** Current user, or null when anonymous. */
 export function useMe() {
-  return useQuery({ queryKey: meKey, queryFn: fetchMe, retry: false });
+  const hydrated = useHydrated();
+  return useQuery({
+    queryKey: hydrated ? meKey : ([...meKey, "hydrating"] as const),
+    queryFn: fetchMe,
+    retry: false,
+    enabled: hydrated,
+  });
 }
 
 /**

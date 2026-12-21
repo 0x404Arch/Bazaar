@@ -48,7 +48,13 @@ async function readBody(response: Response): Promise<unknown> {
 
 function request(path: string, init: RequestInit): Promise<Response> {
   const headers = new Headers(init.headers);
-  if (init.body !== undefined && !headers.has("Content-Type")) {
+  // FormData must keep the browser-generated multipart boundary, so leave its
+  // Content-Type unset. JSON bodies still need the header.
+  if (
+    init.body !== undefined &&
+    !(init.body instanceof FormData) &&
+    !headers.has("Content-Type")
+  ) {
     headers.set("Content-Type", "application/json");
   }
   return fetch(path, { credentials: "same-origin", ...init, headers });

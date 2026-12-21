@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, LogOut, UserRound } from "lucide-react";
+import { ChevronDown, LogOut, Store, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { DropdownMenu } from "radix-ui";
@@ -72,6 +72,14 @@ export function UserMenu() {
               Account
             </Link>
           </DropdownMenu.Item>
+          {user.is_seller ? (
+            <DropdownMenu.Item asChild className={menuItemClass}>
+              <Link href="/seller/products">
+                <Store aria-hidden="true" />
+                My products
+              </Link>
+            </DropdownMenu.Item>
+          ) : null}
           <DropdownMenu.Separator className="my-1 h-px bg-border" />
           <DropdownMenu.Item
             className={menuItemClass}
