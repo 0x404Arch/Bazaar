@@ -367,7 +367,7 @@ describe("ProductsView", () => {
     });
     renderWithClient(<ProductsView />);
 
-    expect(await screen.findByText("Out of stock")).toBeInTheDocument();
+    expect(await screen.findAllByText("Out of stock")).toHaveLength(2);
     expect(
       screen.getByText("No ratings yet. Reviews are coming soon."),
     ).toBeInTheDocument();

@@ -1,9 +1,9 @@
-import { Search, ShoppingBag, ShoppingCart } from "lucide-react";
+import { Search, ShoppingBag } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
+import { CartButton } from "@/components/cart-button";
 import { CategoriesMenu } from "@/components/categories-menu";
 import { NavLinks, NavLinksWithPath } from "@/components/nav-links";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { UserMenu } from "@/components/user-menu";
 
@@ -65,16 +65,7 @@ export function SiteHeader() {
         </form>
 
         <div className="ml-auto flex items-center gap-1 md:ml-0">
-          {/* Cart has no behaviour until Phase 3, so no badge is shown. */}
-          <Button
-            variant="ghost"
-            size="icon-lg"
-            aria-label="Cart"
-            aria-disabled="true"
-            title="Cart is coming soon"
-          >
-            <ShoppingCart className="size-5" />
-          </Button>
+          <CartButton />
           <UserMenu />
         </div>
       </div>

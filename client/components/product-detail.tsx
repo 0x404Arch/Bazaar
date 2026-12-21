@@ -20,10 +20,11 @@ import {
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
+import { useCartStore } from "@/lib/cart";
 import { formatPrice, useProduct, type Product } from "@/lib/catalog";
 import { cn } from "@/lib/utils";
 
@@ -164,6 +165,8 @@ export function ProductDetail() {
 
 function ProductDetailFor({ id }: { id: string }) {
   const { data: product, isPending, isError, error, refetch } = useProduct(id);
+  const addItem = useCartStore((state) => state.addItem);
+  const router = useRouter();
   const [quantity, setQuantity] = useState(1);
   const [notice, setNotice] = useState("");
   const [activeTab, setActiveTab] = useState<TabId>("description");
@@ -205,7 +208,30 @@ function ProductDetailFor({ id }: { id: string }) {
   }
 
   const outOfStock = product.stock <= 0;
-  const comingSoon = () => setNotice("Cart and checkout are coming soon.");
+
+  const addToCart = () => {
+    addItem(
+      {
+        productId: product.id,
+        name: product.name,
+        price: product.price,
+        imageUrl: product.image_url,
+        sellerUsername: product.seller_username,
+        stock: product.stock,
+      },
+      quantity,
+    );
+  };
+
+  const handleAddToCart = () => {
+    addToCart();
+    setNotice(`Added ${quantity} × ${product.name} to your cart.`);
+  };
+
+  const handleBuyNow = () => {
+    addToCart();
+    router.push("/cart");
+  };
 
   const handleTabKeyDown = (
     event: KeyboardEvent<HTMLButtonElement>,
@@ -318,7 +344,7 @@ function ProductDetailFor({ id }: { id: string }) {
                   type="button"
                   className="h-10 rounded-full px-5"
                   disabled={outOfStock}
-                  onClick={comingSoon}
+                  onClick={handleAddToCart}
                 >
                   <ShoppingCart aria-hidden="true" />
                   Add to Cart
@@ -330,7 +356,7 @@ function ProductDetailFor({ id }: { id: string }) {
                 variant="outline"
                 className="h-10 rounded-full border-primary text-primary hover:bg-primary hover:text-primary-foreground"
                 disabled={outOfStock}
-                onClick={comingSoon}
+                onClick={handleBuyNow}
               >
                 Buy Now
               </Button>

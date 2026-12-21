@@ -1,8 +1,11 @@
+"use client";
+
 import { Heart, ImageIcon, ShoppingCart } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useCartStore } from "@/lib/cart";
 import { formatPrice, type Product } from "@/lib/catalog";
 
 export function ProductCard({
@@ -12,7 +15,19 @@ export function ProductCard({
   product: Product;
   actionLabel?: string;
 }) {
+  const addItem = useCartStore((state) => state.addItem);
   const outOfStock = product.stock <= 0;
+
+  const handleAdd = () => {
+    addItem({
+      productId: product.id,
+      name: product.name,
+      price: product.price,
+      imageUrl: product.image_url,
+      sellerUsername: product.seller_username,
+      stock: product.stock,
+    });
+  };
 
   return (
     <article className="group flex h-full flex-col overflow-hidden rounded-2xl bg-card ring-1 ring-foreground/10 transition-shadow hover:shadow-lg hover:shadow-primary/5">
@@ -63,15 +78,18 @@ export function ProductCard({
           <span className="text-base font-bold">
             {formatPrice(product.price)}
           </span>
-          <Button asChild size="sm" className="rounded-full px-3">
-            <Link
-              href={`/products/${product.id}`}
-              aria-label={`View ${product.name}`}
-              className="whitespace-nowrap"
-            >
-              <ShoppingCart aria-hidden="true" />
-              {actionLabel}
-            </Link>
+          <Button
+            type="button"
+            size="sm"
+            className="rounded-full px-3"
+            aria-label={outOfStock ? "Out of stock" : "Add to Cart"}
+            disabled={outOfStock}
+            onClick={handleAdd}
+          >
+            <ShoppingCart aria-hidden="true" />
+            <span className="whitespace-nowrap">
+              {outOfStock ? "Out of stock" : actionLabel}
+            </span>
           </Button>
         </div>
       </div>

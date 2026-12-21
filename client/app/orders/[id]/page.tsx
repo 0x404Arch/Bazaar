@@ -1,0 +1,20 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import {
+  OrderDetail,
+  OrderDetailSkeleton,
+} from "@/components/order-detail-view";
+
+export const metadata: Metadata = {
+  title: "Order · Bazaar",
+};
+
+export default function OrderPage() {
+  return (
+    <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
+      <Suspense fallback={<OrderDetailSkeleton />}>
+        <OrderDetail />
+      </Suspense>
+    </main>
+  );
+}

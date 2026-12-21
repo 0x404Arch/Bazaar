@@ -1,15 +1,19 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProductDetail } from "@/components/product-detail";
+import { useCartStore } from "@/lib/cart";
 import type { Product } from "@/lib/catalog";
 import { jsonResponse, mockFetch, renderWithClient } from "@/test-utils";
 
-const { paramsMock } = vi.hoisted(() => ({ paramsMock: { id: "7" } }));
+const { paramsMock, routerMock } = vi.hoisted(() => ({
+  paramsMock: { id: "7" },
+  routerMock: { push: vi.fn(), replace: vi.fn() },
+}));
 
 vi.mock("next/navigation", () => ({
   useParams: () => paramsMock,
   usePathname: () => "/products/7",
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => routerMock,
 }));
 
 const product: Product = {
@@ -31,6 +35,10 @@ const product: Product = {
 afterEach(() => {
   vi.unstubAllGlobals();
   paramsMock.id = "7";
+  routerMock.push.mockClear();
+  useCartStore.setState({ items: [] });
+  window.localStorage.clear();
+  useCartStore.persist.clearStorage();
 });
 
 describe("ProductDetail", () => {
@@ -135,7 +143,7 @@ describe("ProductDetail", () => {
     ).toHaveTextContent("Hand painted mug");
   });
 
-  it("bounds the quantity stepper by stock and shows a cart coming soon notice", async () => {
+  it("bounds the quantity stepper by stock and adds the chosen quantity to the cart", async () => {
     mockFetch((url) =>
       url === "/api/products/7" ? jsonResponse(product) : undefined,
     );
@@ -160,10 +168,36 @@ describe("ProductDetail", () => {
     expect(status).toBeEmptyDOMElement();
 
     fireEvent.click(screen.getByRole("button", { name: "Add to Cart" }));
-    expect(status).toHaveTextContent("Cart and checkout are coming soon.");
+    expect(status).toHaveTextContent("Added 2 × Ceramic Mug to your cart.");
+    expect(useCartStore.getState().items).toEqual([
+      {
+        productId: 7,
+        name: "Ceramic Mug",
+        price: "299.00",
+        imageUrl: "/media/products/mug.jpg",
+        sellerUsername: "HomeEssentials",
+        stock: 3,
+        quantity: 2,
+      },
+    ]);
+    expect(routerMock.push).not.toHaveBeenCalled();
+  });
 
+  it("adds the chosen quantity and opens the cart on Buy Now", async () => {
+    mockFetch((url) =>
+      url === "/api/products/7" ? jsonResponse(product) : undefined,
+    );
+    renderWithClient(<ProductDetail />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Increase quantity" }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Buy Now" }));
-    expect(status).toHaveTextContent("Cart and checkout are coming soon.");
+
+    expect(routerMock.push).toHaveBeenCalledWith("/cart");
+    expect(useCartStore.getState().items).toEqual([
+      expect.objectContaining({ productId: 7, quantity: 2 }),
+    ]);
   });
 
   it("shows not found for a missing product", async () => {

@@ -107,9 +107,9 @@ describe("HomeView", () => {
       "href",
       "/products/1",
     );
-    expect(
-      screen.getByRole("link", { name: "View Product 1" }),
-    ).toHaveAttribute("href", "/products/1");
+    expect(screen.getAllByRole("button", { name: "Add to Cart" })).toHaveLength(
+      8,
+    );
 
     expect(screen.getAllByText("₹1,999")).toHaveLength(8);
     expect(screen.getAllByText("by FreshMart")).toHaveLength(8);
