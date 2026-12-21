@@ -4,7 +4,7 @@ Order matters; there are no dates. Tick the boxes as you go.
 
 There are two tracks. The **app track** builds the product. The **AWS track** is done by hand and moves from one EC2 server to RDS, S3, CloudFront, ECS and automated deployments. Each AWS step needs something from the app track first, and the checkpoints below show where.
 
-**Current phase:** Phase 1 (Accounts, auth and roles) is complete. Next: Phase 2 (Catalog), not started.
+**Current phase:** Phase 2 (Catalog) is complete. Next: Phase 3 (Cart and checkout).
 
 ---
 
@@ -43,11 +43,11 @@ Done when: a buyer can become a seller only through the admin, and the role test
 
 Goal: sellers list products and buyers can browse them.
 
-- [ ] Categories and products (name, description, price, stock, images, seller)
-- [ ] Sellers create, edit and delete only their own products
-- [ ] Public product list and detail, with pagination, search and category filter
-- [ ] Image upload (local storage for now)
-- [ ] Frontend: home page (hero, category row, Top Picks), product list, product detail, search, "Become a Seller" page
+- [x] Categories and products (name, description, price, stock, images, seller)
+- [x] Sellers create, edit and delete only their own products
+- [x] Public product list and detail, with pagination, search and category filter
+- [x] Image upload (local storage for now)
+- [x] Frontend: home page (hero, category row, Top Picks), product list, product detail, search, "Become a Seller" page
 
 Done when: a seller adds a product and a buyer finds it from the home page.
 
@@ -62,6 +62,7 @@ Goal: buy products without ever selling the same last item twice.
 - [ ] Orders and order items, with statuses
 - [ ] Concurrency test: the last item bought twice, run on PostgreSQL
 - [ ] Frontend: cart, checkout, order confirmation, order history
+- [ ] Wire the product card's Add button (currently a link to the product detail page) to the cart, so its accessible name matches the action
 - [ ] Run `/audit-checkout`
 
 Done when: the concurrency test passes and the audit has no open findings.
@@ -82,6 +83,7 @@ Done when: a seller can see and manage everything they sell.
 - [ ] Loading, error and empty states on every page
 - [ ] Responsive layout and an accessibility pass
 - [ ] Basic API throttling
+- [ ] Deferred catalog hardening: same-origin check on catalog writes, normalizing uploaded image filenames and cleaning up orphaned media files, and capping product description length
 - [ ] Wishlist (the heart icon in the mockup), if you still want it
 - [ ] Run `/analyse` and `/review` over the whole project, then close the gaps
 - [ ] Update `README.md` to match what was built
@@ -102,6 +104,8 @@ Keep a short note for each step on what you did and what went wrong. It is the p
 | D6 | **Automated deployments.** GitHub Actions builds, pushes and deploys. | Tests in CI (Phase 0), D5 |
 
 Rules for every step: no secrets in the repo, least-privilege access, and remember to turn off or delete what you are not using.
+
+> **Media note:** Django serves product images from `/media/` only when `DEBUG=1`. At D1 the server runs with `DEBUG=0`, so images need another local serving approach (for example nginx or WhiteNoise) or keep `DEBUG` on temporarily. S3 at D3 replaces local disk for good.
 
 ---
 
