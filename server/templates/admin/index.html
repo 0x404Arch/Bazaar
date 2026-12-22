@@ -2,13 +2,13 @@
 {% load i18n %}
 
 {% block nav-breadcrumbs %}{% endblock %}
+{% block content_title %}{% endblock %}
 
 {% block content %}
   {% if dashboard %}
     <section class="dashboard">
       <div class="dashboard-heading">
         <div>
-          <h1>{% translate 'Overview' %}</h1>
           <p>{% translate 'Platform health at a glance' %}</p>
         </div>
         <div class="dashboard-actions">
@@ -93,7 +93,7 @@
           </div>
         </article>
         <article class="panel sellers-panel">
-          <div class="panel-heading"><h2>{% translate 'Top sellers' %}</h2><span>{% translate 'by delivered item revenue' %}</span></div>
+          <div class="panel-heading"><h2>{% translate 'Top Vendors' %}</h2><span>{% translate 'by delivered item revenue' %}</span></div>
           {% for seller in dashboard.top_sellers %}
             <div class="seller-ranking">
               <div><strong>{{ seller.seller__username }}</strong><span>₹{{ seller.revenue|floatformat:2 }}</span></div>

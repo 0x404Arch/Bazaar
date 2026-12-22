@@ -1,52 +1,67 @@
 {% load i18n %}
 <aside id="bazaar-sidebar" aria-label="{% translate 'Admin navigation' %}">
-  <a class="sidebar-brand" href="{% url 'admin:index' %}">
-    <span class="brand-mark" aria-hidden="true">B</span>
-    <span><strong>Bazaar</strong><small>Marketplace admin</small></span>
-  </a>
+  <div class="sidebar-brand">
+    <a class="sidebar-brand-link" href="{% url 'admin:index' %}" aria-label="{% translate 'Bazaar admin home' %}">
+      <span class="brand-mark" aria-hidden="true">B</span>
+      <span class="brand-copy"><strong>Bazaar</strong><small>Marketplace admin</small></span>
+    </a>
+  </div>
+  <button
+    id="sidebar-toggle"
+    class="sidebar-toggle"
+    type="button"
+    aria-controls="bazaar-sidebar"
+    aria-expanded="true"
+    aria-label="{% translate 'Collapse sidebar' %}"
+    data-collapse-label="{% translate 'Collapse sidebar' %}"
+    data-expand-label="{% translate 'Expand sidebar' %}"
+    title="{% translate 'Collapse sidebar' %}"
+  ><span class="sidebar-toggle-icon" aria-hidden="true">‹</span></button>
   <nav class="sidebar-nav">
     <p class="nav-group-title">{% translate 'General' %}</p>
-    <a class="sidebar-link{% if request.resolver_match.url_name == 'index' %} active{% endif %}" href="{% url 'admin:index' %}">
-      <span class="nav-icon" aria-hidden="true">◫</span>{% translate 'Overview' %}
+    <a class="sidebar-link{% if request.resolver_match.url_name == 'index' %} active{% endif %}" href="{% url 'admin:index' %}" aria-label="{% translate 'Overview' %}" title="{% translate 'Overview' %}">
+      <span class="nav-icon" aria-hidden="true">◫</span><span class="nav-label">{% translate 'Overview' %}</span>
     </a>
     {% if perms.orders.view_order %}
       <p class="nav-group-title">{% translate 'Commerce' %}</p>
-      <a class="sidebar-link{% if request.resolver_match.url_name == 'orders_order_changelist' %} active{% endif %}" href="{% url 'admin:orders_order_changelist' %}">
-        <span class="nav-icon" aria-hidden="true">▤</span>{% translate 'Orders' %}
+      <a class="sidebar-link{% if request.resolver_match.url_name == 'orders_order_changelist' %} active{% endif %}" href="{% url 'admin:orders_order_changelist' %}" aria-label="{% translate 'Orders' %}" title="{% translate 'Orders' %}">
+        <span class="nav-icon" aria-hidden="true">▤</span><span class="nav-label">{% translate 'Orders' %}</span>
       </a>
     {% endif %}
     {% if perms.accounts.view_user %}
       <p class="nav-group-title">{% translate 'Approvals' %}</p>
-      <a class="sidebar-link{% if request.resolver_match.url_name == 'accounts_user_changelist' %} active{% endif %}" href="{% url 'admin:accounts_user_changelist' %}?is_seller__exact=1">
-        <span class="nav-icon" aria-hidden="true">♙</span>{% translate 'Sellers & customers' %}
+      <a class="sidebar-link{% if request.resolver_match.url_name == 'accounts_user_changelist' %} active{% endif %}" href="{% url 'admin:accounts_user_changelist' %}?is_seller__exact=1" aria-label="{% translate 'Sellers & customers' %}" title="{% translate 'Sellers & customers' %}">
+        <span class="nav-icon" aria-hidden="true">♙</span><span class="nav-label">{% translate 'Sellers & customers' %}</span>
       </a>
     {% endif %}
     {% if perms.catalog.view_product or perms.catalog.view_category %}
       <p class="nav-group-title">{% translate 'Catalog' %}</p>
       {% if perms.catalog.view_product %}
-        <a class="sidebar-link{% if request.resolver_match.url_name == 'catalog_product_changelist' %} active{% endif %}" href="{% url 'admin:catalog_product_changelist' %}">
-          <span class="nav-icon" aria-hidden="true">◇</span>{% translate 'Products' %}
+        <a class="sidebar-link{% if request.resolver_match.url_name == 'catalog_product_changelist' %} active{% endif %}" href="{% url 'admin:catalog_product_changelist' %}" aria-label="{% translate 'Products' %}" title="{% translate 'Products' %}">
+          <span class="nav-icon" aria-hidden="true">◇</span><span class="nav-label">{% translate 'Products' %}</span>
         </a>
       {% endif %}
       {% if perms.catalog.view_category %}
-        <a class="sidebar-link{% if request.resolver_match.url_name == 'catalog_category_changelist' %} active{% endif %}" href="{% url 'admin:catalog_category_changelist' %}">
-          <span class="nav-icon" aria-hidden="true">▦</span>{% translate 'Categories' %}
+        <a class="sidebar-link{% if request.resolver_match.url_name == 'catalog_category_changelist' %} active{% endif %}" href="{% url 'admin:catalog_category_changelist' %}" aria-label="{% translate 'Categories' %}" title="{% translate 'Categories' %}">
+          <span class="nav-icon" aria-hidden="true">▦</span><span class="nav-label">{% translate 'Categories' %}</span>
         </a>
       {% endif %}
     {% endif %}
     {% if perms.orders.view_deliveryfeeconfig %}
       <p class="nav-group-title">{% translate 'Operations' %}</p>
-      <a class="sidebar-link{% if request.resolver_match.url_name == 'orders_deliveryfeeconfig_changelist' %} active{% endif %}" href="{% url 'admin:orders_deliveryfeeconfig_changelist' %}">
-        <span class="nav-icon" aria-hidden="true">⚙</span>{% translate 'Delivery settings' %}
+      <a class="sidebar-link{% if request.resolver_match.url_name == 'orders_deliveryfeeconfig_changelist' %} active{% endif %}" href="{% url 'admin:orders_deliveryfeeconfig_changelist' %}" aria-label="{% translate 'Delivery settings' %}" title="{% translate 'Delivery settings' %}">
+        <span class="nav-icon" aria-hidden="true">⚙</span><span class="nav-label">{% translate 'Delivery settings' %}</span>
       </a>
     {% endif %}
   </nav>
   <div class="sidebar-account">
     <span class="account-avatar" aria-hidden="true">{{ user.get_username|first|upper }}</span>
-    <span class="account-name"><strong>{{ user.get_username }}</strong><small>{% if user.is_superuser %}{% translate 'Super administrator' %}{% else %}{% translate 'Administrator' %}{% endif %}</small></span>
+    <span class="account-name"><strong>{{ user.get_username|capfirst }}</strong><small>{% if user.is_superuser %}{% translate 'Super administrator' %}{% else %}{% translate 'Administrator' %}{% endif %}</small></span>
     <form method="post" action="{% url 'admin:logout' %}">
       {% csrf_token %}
-      <button type="submit" class="sidebar-logout">{% translate 'Sign out' %}</button>
+      <button type="submit" class="sidebar-logout" aria-label="{% translate 'Sign out' %}">
+        {% translate 'Sign out' %}
+      </button>
     </form>
   </div>
 </aside>

@@ -79,12 +79,41 @@ class AdminTests(TestCase):
         response = self.client.get(reverse("admin:index"))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Bazaar Admin")
-        self.assertContains(response, "Marketplace overview")
-        self.assertContains(response, 'class="bazaar-mark"')
+        self.assertRegex(
+            response.content.decode(),
+            r'class="selected-nav-title">\s*Overview\s*</span>',
+        )
+        self.assertNotContains(response, 'class="selected-nav-icon"')
+        self.assertContains(response, "theme-toggle")
+        self.assertNotRegex(
+            response.content.decode(),
+            r"<h1[^>]*>\s*Marketplace overview\s*</h1>",
+        )
+        self.assertNotRegex(
+            response.content.decode(),
+            r"<h1[^>]*>\s*Overview\s*</h1>",
+        )
+        self.assertContains(response, 'id="sidebar-toggle"')
+        self.assertContains(response, 'aria-expanded="true"')
+        self.assertContains(response, "bazaar-admin-sidebar")
+        self.assertContains(response, "<strong>Admin</strong>")
         self.assertContains(response, "--primary: #c2410c")
         self.assertContains(response, "--header-link-color: #292524")
         self.assertContains(response, 'if (!localStorage.getItem("theme"))')
+
+    def test_admin_header_shows_selected_sidebar_option(self):
+        admin_user = User.objects.create_superuser(
+            username="admin", email="admin@example.com", password="S3curePass!"
+        )
+        self.client.force_login(admin_user)
+
+        response = self.client.get(reverse("admin:catalog_product_changelist"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertRegex(
+            response.content.decode(),
+            r'class="selected-nav-title">\s*Products\s*</span>',
+        )
 
     def test_superuser_dashboard_uses_marketplace_data(self):
         admin_user = User.objects.create_superuser(
@@ -136,6 +165,7 @@ class AdminTests(TestCase):
         self.assertEqual(dashboard["low_stock_count"], 1)
         self.assertEqual(dashboard["top_sellers"][0]["revenue"], Decimal("25.00"))
         self.assertContains(response, "Orders per day")
+        self.assertContains(response, "Top Vendors")
         self.assertContains(response, "Order status")
         self.assertContains(response, "Recent orders")
 

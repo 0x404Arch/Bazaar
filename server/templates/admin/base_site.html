@@ -196,6 +196,8 @@
       color: var(--dashboard-text, #292524);
     }
     #site-name {
+      display: flex;
+      align-items: center;
       font-weight: 600;
       letter-spacing: -0.01em;
     }
@@ -229,6 +231,13 @@
       --dashboard-line: #e5e7eb;
       --dashboard-text: #292524;
       --dashboard-muted: #78716c;
+      --admin-sidebar-width: 280px;
+      --admin-content-gutter: 30px;
+    }
+    @media (min-width: 701px) {
+      html.sidebar-collapsed {
+        --admin-sidebar-width: 76px;
+      }
     }
     @media (prefers-color-scheme: dark) {
       html[data-theme="auto"] {
@@ -252,19 +261,34 @@
       font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     }
     body:not(.login) #header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
       position: fixed;
       z-index: 20;
       top: 0;
       right: 0;
-      left: 280px;
+      left: var(--admin-sidebar-width);
       box-sizing: border-box;
       height: 58px;
-      padding: 0 26px;
+      padding: 0 var(--admin-content-gutter);
+      transition: left 240ms ease;
+    }
+    body:not(.login) #branding,
+    body:not(.login) #user-tools {
+      float: none;
+    }
+    body:not(.login) #user-tools {
+      margin: 0;
+    }
+    body:not(.login) #container {
+      min-width: 0;
     }
     body:not(.login) #main {
       display: block;
-      margin-left: 280px;
+      margin-left: var(--admin-sidebar-width);
       padding-top: 58px;
+      transition: margin-left 240ms ease;
     }
     body:not(.login) #content-start.content {
       box-sizing: border-box;
@@ -272,7 +296,10 @@
       max-width: none;
       min-width: 0;
       margin: 0;
-      padding: 24px 30px 38px;
+      padding: 24px var(--admin-content-gutter) 38px;
+    }
+    body:not(.login) #content {
+      padding-inline: 0;
     }
     body:not(.login) #container > nav[aria-label="Breadcrumbs"],
     body:not(.login) #nav-sidebar,
@@ -280,7 +307,8 @@
       display: none;
     }
     body:not(.login) #footer {
-      margin-left: 280px;
+      margin-left: var(--admin-sidebar-width);
+      transition: margin-left 240ms ease;
     }
     #bazaar-sidebar {
       position: fixed;
@@ -289,22 +317,60 @@
       bottom: 0;
       left: 0;
       display: flex;
-      width: 280px;
+      width: var(--admin-sidebar-width);
       flex-direction: column;
       box-sizing: border-box;
       border-right: 1px solid var(--dashboard-line);
       background: var(--dashboard-card);
       color: var(--dashboard-text);
+      transition: width 240ms ease;
     }
     .sidebar-brand {
       display: flex;
       min-height: 78px;
       align-items: center;
-      gap: 12px;
       margin: 0 16px;
       border-bottom: 1px solid var(--dashboard-line);
+    }
+    .sidebar-brand-link {
+      display: flex;
+      min-width: 0;
+      flex: 1;
+      align-items: center;
+      gap: 12px;
       color: inherit !important;
       text-decoration: none;
+    }
+    .brand-copy {
+      min-width: 0;
+    }
+    .sidebar-toggle {
+      position: fixed;
+      z-index: 31;
+      top: 50%;
+      left: var(--admin-sidebar-width);
+      display: grid;
+      width: 28px;
+      height: 28px;
+      place-items: center;
+      transform: translate(-50%, -50%);
+      border: 1px solid var(--dashboard-line);
+      border-radius: 50%;
+      background: var(--dashboard-card);
+      color: var(--dashboard-muted);
+      cursor: pointer;
+      font: inherit;
+      font-size: 24px;
+      line-height: 1;
+      transition: left 240ms ease;
+    }
+    .sidebar-toggle:hover {
+      background: var(--dashboard-bg);
+      color: var(--dashboard-text);
+    }
+    .sidebar-toggle:focus-visible {
+      outline: 2px solid #ea580c;
+      outline-offset: 2px;
     }
     .brand-mark,
     .account-avatar {
@@ -356,6 +422,9 @@
       font-weight: 550;
       text-decoration: none;
     }
+    .sidebar-link + .sidebar-link {
+      margin-top: 6px;
+    }
     .sidebar-link:hover,
     .sidebar-link.active {
       background: #fff1e8;
@@ -368,6 +437,9 @@
       line-height: 1;
       text-align: center;
     }
+    .sidebar-link .nav-label {
+      min-width: 0;
+    }
     .sidebar-link.active .nav-icon {
       color: #ea580c;
     }
@@ -379,6 +451,43 @@
       margin: 0 16px;
       padding: 15px 0;
       border-top: 1px solid var(--dashboard-line);
+    }
+    @media (min-width: 701px) {
+      html.sidebar-collapsed .brand-copy,
+      html.sidebar-collapsed .nav-group-title,
+      html.sidebar-collapsed .nav-label,
+      html.sidebar-collapsed .account-name,
+      html.sidebar-collapsed .sidebar-account form {
+        display: none;
+      }
+      html.sidebar-collapsed .sidebar-brand {
+        justify-content: center;
+        margin-right: 6px;
+        margin-left: 6px;
+      }
+      html.sidebar-collapsed .sidebar-brand-link {
+        justify-content: center;
+      }
+      html.sidebar-collapsed .sidebar-nav {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      html.sidebar-collapsed .sidebar-link {
+        justify-content: center;
+        margin-top: 0;
+        padding-right: 0;
+        padding-left: 0;
+      }
+      html.sidebar-collapsed .nav-icon {
+        width: 24px;
+      }
+      html.sidebar-collapsed .sidebar-account {
+        grid-template-columns: 1fr;
+        justify-items: center;
+        margin-right: 6px;
+        margin-left: 6px;
+      }
     }
     .account-avatar {
       border-radius: 50%;
@@ -403,10 +512,16 @@
       font-size: 13px;
       font-weight: 600;
     }
+    .sidebar-logout {
+      border: 1px solid var(--dashboard-line);
+      border-radius: 6px;
+    }
+    .selected-nav-title {
+      color: #ea580c;
+    }
     .dashboard {
       width: 100%;
-      max-width: 1700px;
-      margin: 0 auto;
+      margin: 0;
     }
     .dashboard-heading,
     .dashboard-actions,
@@ -428,11 +543,6 @@
     .dashboard-heading {
       gap: 16px;
       margin-bottom: 20px;
-    }
-    .dashboard-heading h1 {
-      margin: 0;
-      color: var(--dashboard-text);
-      font-size: 25px;
     }
     .dashboard-heading p,
     .panel-heading > span,
@@ -768,28 +878,85 @@
       .analytics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-width: 700px) {
+      :root { --admin-content-gutter: 14px; }
       body:not(.login) #header { left: 0; height: 54px; }
       body:not(.login) #main { margin-left: 0; padding-top: 54px; }
-      body:not(.login) #content-start.content { padding: 18px 14px 28px; }
+      body:not(.login) #content-start.content { padding: 18px var(--admin-content-gutter) 28px; }
       body:not(.login) #footer { margin-left: 0; }
       #bazaar-sidebar { position: static; width: 100%; height: auto; }
+      .sidebar-toggle { display: none; }
       .sidebar-nav { display: flex; gap: 5px; overflow-x: auto; padding: 8px 12px; }
       .sidebar-nav .nav-group-title { display: none; }
       .sidebar-link { flex: 0 0 auto; }
+      .sidebar-link + .sidebar-link { margin-top: 0; }
       .sidebar-account { display: none; }
       .dashboard-heading { align-items: flex-start; flex-direction: column; }
       .dashboard-actions { align-items: flex-start; flex-direction: column; }
       .metric-grid,
       .analytics-grid { grid-template-columns: 1fr; }
     }
+    @media (prefers-reduced-motion: reduce) {
+      body:not(.login) #header,
+      body:not(.login) #main,
+      body:not(.login) #footer,
+      #bazaar-sidebar {
+        transition: none;
+      }
+      .sidebar-toggle {
+        transition: none;
+      }
+      html.sidebar-collapsed #bazaar-sidebar {
+        transition: none;
+      }
+    }
   </style>
+{% endblock %}
+
+{% block extrahead %}
+  {{ block.super }}
+  <script>
+    const sidebarPreference = "bazaar-admin-sidebar";
+    if (localStorage.getItem(sidebarPreference) === "collapsed") {
+      document.documentElement.classList.add("sidebar-collapsed");
+    }
+    document.addEventListener("DOMContentLoaded", () => {
+      const toggle = document.getElementById("sidebar-toggle");
+      if (!toggle) return;
+      const icon = toggle.querySelector(".sidebar-toggle-icon");
+      const updateToggle = () => {
+        const collapsed = document.documentElement.classList.contains("sidebar-collapsed");
+        const label = collapsed ? toggle.dataset.expandLabel : toggle.dataset.collapseLabel;
+        toggle.setAttribute("aria-label", label);
+        toggle.setAttribute("title", label);
+        toggle.setAttribute("aria-expanded", String(!collapsed));
+        icon.textContent = collapsed ? "›" : "‹";
+      };
+      updateToggle();
+      toggle.addEventListener("click", () => {
+        const collapsed = document.documentElement.classList.toggle("sidebar-collapsed");
+        localStorage.setItem(sidebarPreference, collapsed ? "collapsed" : "expanded");
+        updateToggle();
+      });
+    });
+  </script>
 {% endblock %}
 
 {% block branding %}
   <div id="site-name">
     <a href="{% url 'admin:index' %}">
-      <span class="bazaar-mark" aria-hidden="true">B</span>
-      <span>{{ site_header|default:_('Bazaar Admin') }}</span>
+      {% if user.is_authenticated %}
+        <span class="selected-nav-title">
+          {% if request.resolver_match.url_name == 'orders_order_changelist' %}{% translate 'Orders' %}
+          {% elif request.resolver_match.url_name == 'accounts_user_changelist' %}{% translate 'Sellers & customers' %}
+          {% elif request.resolver_match.url_name == 'catalog_product_changelist' %}{% translate 'Products' %}
+          {% elif request.resolver_match.url_name == 'catalog_category_changelist' %}{% translate 'Categories' %}
+          {% elif request.resolver_match.url_name == 'orders_deliveryfeeconfig_changelist' %}{% translate 'Delivery settings' %}
+          {% else %}{% translate 'Overview' %}{% endif %}
+        </span>
+      {% else %}
+        <span class="bazaar-mark" aria-hidden="true">B</span>
+        <span>{{ site_header|default:_('Bazaar Admin') }}</span>
+      {% endif %}
     </a>
   </div>
   {% if user.is_anonymous %}
