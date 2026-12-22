@@ -1,0 +1,52 @@
+{% load i18n %}
+<aside id="bazaar-sidebar" aria-label="{% translate 'Admin navigation' %}">
+  <a class="sidebar-brand" href="{% url 'admin:index' %}">
+    <span class="brand-mark" aria-hidden="true">B</span>
+    <span><strong>Bazaar</strong><small>Marketplace admin</small></span>
+  </a>
+  <nav class="sidebar-nav">
+    <p class="nav-group-title">{% translate 'General' %}</p>
+    <a class="sidebar-link{% if request.resolver_match.url_name == 'index' %} active{% endif %}" href="{% url 'admin:index' %}">
+      <span class="nav-icon" aria-hidden="true">◫</span>{% translate 'Overview' %}
+    </a>
+    {% if perms.orders.view_order %}
+      <p class="nav-group-title">{% translate 'Commerce' %}</p>
+      <a class="sidebar-link{% if request.resolver_match.url_name == 'orders_order_changelist' %} active{% endif %}" href="{% url 'admin:orders_order_changelist' %}">
+        <span class="nav-icon" aria-hidden="true">▤</span>{% translate 'Orders' %}
+      </a>
+    {% endif %}
+    {% if perms.accounts.view_user %}
+      <p class="nav-group-title">{% translate 'Approvals' %}</p>
+      <a class="sidebar-link{% if request.resolver_match.url_name == 'accounts_user_changelist' %} active{% endif %}" href="{% url 'admin:accounts_user_changelist' %}?is_seller__exact=1">
+        <span class="nav-icon" aria-hidden="true">♙</span>{% translate 'Sellers & customers' %}
+      </a>
+    {% endif %}
+    {% if perms.catalog.view_product or perms.catalog.view_category %}
+      <p class="nav-group-title">{% translate 'Catalog' %}</p>
+      {% if perms.catalog.view_product %}
+        <a class="sidebar-link{% if request.resolver_match.url_name == 'catalog_product_changelist' %} active{% endif %}" href="{% url 'admin:catalog_product_changelist' %}">
+          <span class="nav-icon" aria-hidden="true">◇</span>{% translate 'Products' %}
+        </a>
+      {% endif %}
+      {% if perms.catalog.view_category %}
+        <a class="sidebar-link{% if request.resolver_match.url_name == 'catalog_category_changelist' %} active{% endif %}" href="{% url 'admin:catalog_category_changelist' %}">
+          <span class="nav-icon" aria-hidden="true">▦</span>{% translate 'Categories' %}
+        </a>
+      {% endif %}
+    {% endif %}
+    {% if perms.orders.view_deliveryfeeconfig %}
+      <p class="nav-group-title">{% translate 'Operations' %}</p>
+      <a class="sidebar-link{% if request.resolver_match.url_name == 'orders_deliveryfeeconfig_changelist' %} active{% endif %}" href="{% url 'admin:orders_deliveryfeeconfig_changelist' %}">
+        <span class="nav-icon" aria-hidden="true">⚙</span>{% translate 'Delivery settings' %}
+      </a>
+    {% endif %}
+  </nav>
+  <div class="sidebar-account">
+    <span class="account-avatar" aria-hidden="true">{{ user.get_username|first|upper }}</span>
+    <span class="account-name"><strong>{{ user.get_username }}</strong><small>{% if user.is_superuser %}{% translate 'Super administrator' %}{% else %}{% translate 'Administrator' %}{% endif %}</small></span>
+    <form method="post" action="{% url 'admin:logout' %}">
+      {% csrf_token %}
+      <button type="submit" class="sidebar-logout">{% translate 'Sign out' %}</button>
+    </form>
+  </div>
+</aside>

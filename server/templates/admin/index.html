@@ -1,0 +1,147 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block nav-breadcrumbs %}{% endblock %}
+
+{% block content %}
+  {% if dashboard %}
+    <section class="dashboard">
+      <div class="dashboard-heading">
+        <div>
+          <h1>{% translate 'Overview' %}</h1>
+          <p>{% translate 'Platform health at a glance' %}</p>
+        </div>
+        <div class="dashboard-actions">
+          <nav class="period-filter" aria-label="{% translate 'Dashboard date range' %}">
+            <a href="?period=today" class="{% if dashboard.period == 'today' %}selected{% endif %}">{% translate 'Today' %}</a>
+            <a href="?period=yesterday" class="{% if dashboard.period == 'yesterday' %}selected{% endif %}">{% translate 'Yesterday' %}</a>
+            <a href="?period=7d" class="{% if dashboard.period == '7d' %}selected{% endif %}">{% translate 'Last 7 days' %}</a>
+            <a href="?period=all" class="{% if dashboard.period == 'all' %}selected{% endif %}">{% translate 'All time' %}</a>
+          </nav>
+          <button type="button" class="refresh-button" onclick="window.location.reload()">{% translate 'Refresh' %}</button>
+        </div>
+      </div>
+
+      <div class="metric-grid">
+        <article class="metric-card">
+          <p><span class="metric-dot green"></span>{% translate 'Delivered revenue' %}</p>
+          <strong>₹{{ dashboard.revenue|floatformat:2 }}</strong>
+          <small>{% translate 'Delivered orders' %} · {{ dashboard.period_label|lower }}</small>
+        </article>
+        <article class="metric-card">
+          <p><span class="metric-dot orange"></span>{% translate 'Orders' %}</p>
+          <strong>{{ dashboard.order_count }}</strong>
+          <small>{{ dashboard.delivered_count }} {% translate 'delivered in this period' %}</small>
+        </article>
+        <article class="metric-card">
+          <p><span class="metric-dot green"></span>{% translate 'Completed orders' %}</p>
+          <strong>{{ dashboard.delivered_count }}</strong>
+          <small>{% translate 'Delivered in this period' %}</small>
+        </article>
+        <article class="metric-card">
+          <p><span class="metric-dot orange"></span>{% translate 'Customer accounts' %}</p>
+          <strong>{{ dashboard.customer_count }}</strong>
+          <small>{% translate 'Active registered accounts' %}</small>
+        </article>
+        <article class="metric-card">
+          <p><span class="metric-dot gold"></span>{% translate 'Active sellers' %}</p>
+          <strong>{{ dashboard.seller_count }}</strong>
+          <small>{% translate 'Approved seller accounts' %}</small>
+        </article>
+        <article class="metric-card">
+          <p><span class="metric-dot orange"></span>{% translate 'Product listings' %}</p>
+          <strong>{{ dashboard.product_count }}</strong>
+          <small>{{ dashboard.low_stock_count }} {% translate 'at or below 5 in stock' %}</small>
+        </article>
+      </div>
+
+      <h2 class="analytics-heading">{% translate 'Analytics' %} <span>· {% translate 'last 14 days' %}</span></h2>
+      <div class="analytics-grid">
+        <article class="panel chart-panel">
+          <div class="panel-heading"><h2>{% translate 'Orders per day' %}</h2><span>{% translate 'last 14 days' %}</span></div>
+          <div class="bar-chart" role="img" aria-label="{% translate 'Daily order counts for the last 14 days' %}">
+            {% for point in dashboard.chart_points %}
+              <div class="bar-column" title="{{ point.label }}: {{ point.orders }}">
+                <div class="bar-track"><span class="bar-fill orders-bar" style="height: {{ point.orders_height }}%"></span></div>
+                <small>{{ point.label }}</small>
+              </div>
+            {% endfor %}
+          </div>
+        </article>
+        <article class="panel chart-panel">
+          <div class="panel-heading"><h2>{% translate 'Delivered revenue' %}</h2><span>{% translate 'last 14 days' %}</span></div>
+          <div class="bar-chart" role="img" aria-label="{% translate 'Daily delivered revenue for the last 14 days' %}">
+            {% for point in dashboard.chart_points %}
+              <div class="bar-column" title="{{ point.label }}: ₹{{ point.revenue|floatformat:2 }}">
+                <div class="bar-track"><span class="bar-fill revenue-bar" style="height: {{ point.revenue_height }}%"></span></div>
+                <small>{{ point.label }}</small>
+              </div>
+            {% endfor %}
+          </div>
+        </article>
+        <article class="panel status-panel">
+          <div class="panel-heading"><h2>{% translate 'Order status' %}</h2><span>{{ dashboard.period_label|lower }}</span></div>
+          <div class="status-content">
+            <div class="donut" style="background: {{ dashboard.status_background }}" role="img" aria-label="{% translate 'Order status distribution' %}">
+              <span><strong>{{ dashboard.status_total }}</strong><small>{% translate 'orders' %}</small></span>
+            </div>
+            <ul class="legend-list">
+              {% for status in dashboard.status_slices %}
+                <li><span class="legend-label"><i style="background: {{ status.color }}"></i>{{ status.label }}</span><strong>{{ status.count }}</strong></li>
+              {% endfor %}
+            </ul>
+          </div>
+        </article>
+        <article class="panel sellers-panel">
+          <div class="panel-heading"><h2>{% translate 'Top sellers' %}</h2><span>{% translate 'by delivered item revenue' %}</span></div>
+          {% for seller in dashboard.top_sellers %}
+            <div class="seller-ranking">
+              <div><strong>{{ seller.seller__username }}</strong><span>₹{{ seller.revenue|floatformat:2 }}</span></div>
+              <div class="ranking-track"><span style="width: {{ seller.revenue_width }}%"></span></div>
+              <small>{{ seller.item_count }} {% translate 'delivered item(s)' %}</small>
+            </div>
+          {% empty %}
+            <p class="empty-state">{% translate 'No delivered sales in this period.' %}</p>
+          {% endfor %}
+        </article>
+        <article class="panel low-stock-panel">
+          <div class="panel-heading"><h2>{% translate 'Low stock' %}</h2><span>{{ dashboard.low_stock_count }} {% translate 'products' %}</span></div>
+          {% for product in dashboard.low_stock_products %}
+            <div class="stock-row"><span><strong>{{ product.name }}</strong><small>{{ product.seller.username }}</small></span><b>{{ product.stock }} {% translate 'left' %}</b></div>
+          {% empty %}
+            <p class="empty-state">{% translate 'No products need restocking.' %}</p>
+          {% endfor %}
+        </article>
+      </div>
+
+      <section class="panel recent-orders-panel">
+        <div class="panel-heading">
+          <h2>{% translate 'Recent orders' %}</h2>
+          {% if perms.orders.view_order %}<a href="{% url 'admin:orders_order_changelist' %}">{% translate 'View all' %}</a>{% endif %}
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>{% translate 'Order' %}</th><th>{% translate 'Customer' %}</th><th>{% translate 'Status' %}</th><th>{% translate 'Placed' %}</th><th>{% translate 'Total' %}</th></tr></thead>
+            <tbody>
+              {% for order in dashboard.recent_orders %}
+                <tr>
+                  <td>{% if perms.orders.view_order %}<a href="{% url 'admin:orders_order_change' order.pk %}">#{{ order.pk }}</a>{% else %}#{{ order.pk }}{% endif %}</td>
+                  <td>{{ order.buyer.username }}</td>
+                  <td><span class="status-pill status-{{ order.status }}">{{ order.get_status_display }}</span></td>
+                  <td>{{ order.created_at|date:"d M Y, H:i" }}</td>
+                  <td><strong>₹{{ order.total|floatformat:2 }}</strong></td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="5" class="empty-state">{% translate 'No orders yet.' %}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+  {% else %}
+    <div id="content-main">
+      {% include "admin/app_list.html" with app_list=app_list show_changelinks=True %}
+    </div>
+  {% endif %}
+{% endblock %}

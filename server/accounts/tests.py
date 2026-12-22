@@ -1,3 +1,4 @@
+from decimal import Decimal
 from types import SimpleNamespace
 
 from django.contrib import admin
@@ -6,6 +7,9 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from rest_framework.permissions import IsAdminUser
 from rest_framework.test import APIClient, APITestCase
+
+from catalog.models import Category, Product
+from orders.models import Order, OrderItem
 
 from .permissions import IsSeller, IsSellerOrReadOnly, SameOrigin
 
@@ -79,6 +83,73 @@ class AdminTests(TestCase):
         self.assertContains(response, "Marketplace overview")
         self.assertContains(response, 'class="bazaar-mark"')
         self.assertContains(response, "--primary: #c2410c")
+        self.assertContains(response, "--header-link-color: #292524")
+        self.assertContains(response, 'if (!localStorage.getItem("theme"))')
+
+    def test_superuser_dashboard_uses_marketplace_data(self):
+        admin_user = User.objects.create_superuser(
+            username="admin", email="admin@example.com", password="S3curePass!"
+        )
+        seller = User.objects.create_user(
+            username="seller", password="S3curePass!", is_seller=True
+        )
+        buyer = User.objects.create_user(username="buyer", password="S3curePass!")
+        category = Category.objects.create(name="Produce", slug="produce")
+        product = Product.objects.create(
+            seller=seller,
+            category=category,
+            name="Apples",
+            price=Decimal("12.50"),
+            stock=3,
+        )
+        order = Order.objects.create(
+            buyer=buyer,
+            status=Order.Status.DELIVERED,
+            subtotal=Decimal("25.00"),
+            delivery_fee=Decimal("5.00"),
+            total=Decimal("30.00"),
+            shipping_name="Buyer",
+            shipping_phone="1234567890",
+            shipping_address="Market Road",
+        )
+        OrderItem.objects.create(
+            order=order,
+            product=product,
+            seller=seller,
+            product_name=product.name,
+            price=Decimal("12.50"),
+            quantity=2,
+            status=Order.Status.DELIVERED,
+        )
+        self.client.force_login(admin_user)
+
+        response = self.client.get(reverse("admin:index"), {"period": "all"})
+
+        self.assertEqual(response.status_code, 200)
+        dashboard = response.context["dashboard"]
+        self.assertEqual(dashboard["period"], "all")
+        self.assertEqual(dashboard["order_count"], 1)
+        self.assertEqual(dashboard["revenue"], Decimal("30.00"))
+        self.assertEqual(dashboard["delivered_count"], 1)
+        self.assertEqual(dashboard["customer_count"], 2)
+        self.assertEqual(dashboard["seller_count"], 1)
+        self.assertEqual(dashboard["low_stock_count"], 1)
+        self.assertEqual(dashboard["top_sellers"][0]["revenue"], Decimal("25.00"))
+        self.assertContains(response, "Orders per day")
+        self.assertContains(response, "Order status")
+        self.assertContains(response, "Recent orders")
+
+    def test_non_superuser_staff_does_not_receive_dashboard_metrics(self):
+        staff_user = User.objects.create_user(
+            username="staff", password="S3curePass!", is_staff=True
+        )
+        self.client.force_login(staff_user)
+
+        response = self.client.get(reverse("admin:index"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("dashboard", response.context)
+        self.assertNotContains(response, "Platform health at a glance")
 
     def test_admin_login_page_keeps_brand_and_theme_toggle(self):
         response = self.client.get(reverse("admin:login"))

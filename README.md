@@ -78,6 +78,8 @@ All settings come from environment variables. `docker-compose.yml` has developme
 - Frontend: http://localhost:3000
 - PostgreSQL: `127.0.0.1:5432` on your machine only (the `server` container reaches it as host `db` on the Compose network)
 
+The Django admin overview is available to superusers and summarizes orders, delivered revenue, customers, sellers and product stock. It includes date filters, 14-day charts, recent orders, top sellers and low-stock alerts; other staff accounts only see the models allowed by their permissions.
+
 ### Tests
 
 ```bash
