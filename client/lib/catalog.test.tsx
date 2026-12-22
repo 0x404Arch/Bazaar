@@ -18,11 +18,13 @@ import {
   productKey,
   productListKey,
   updateProduct,
+  updateProductStock,
   useCategories,
   useCreateProduct,
   useMyProducts,
   useProduct,
   useProducts,
+  useUpdateStock,
   type Category,
   type Paginated,
   type Product,
@@ -45,6 +47,7 @@ const product: Product = {
   description: "Hand painted mug",
   price: "299.00",
   stock: 12,
+  is_low_stock: false,
   category: 3,
   category_name: "Home & Living",
   category_slug: "home-living",
@@ -162,18 +165,21 @@ describe("catalog API functions", () => {
     ]);
   });
 
-  it("fetchMyProducts only adds a page param past page 1", async () => {
+  it("fetchMyProducts builds query params for page, ordering and low stock", async () => {
     const fetchMock = mockFetch((url) =>
       url.startsWith("/api/products/mine")
-        ? jsonResponse(page([product]))
+        ? jsonResponse(page([{ ...product, stock: 2, is_low_stock: true }]))
         : undefined,
     );
 
+    const lowStock = await fetchMyProducts({ ordering: "stock", lowStock: true });
     await fetchMyProducts();
-    await fetchMyProducts(1);
-    await fetchMyProducts(2);
+    await fetchMyProducts({ page: 1 });
+    await fetchMyProducts({ page: 2 });
 
+    expect(lowStock.results[0].is_low_stock).toBe(true);
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "/api/products/mine?low_stock=true&ordering=stock",
       "/api/products/mine",
       "/api/products/mine",
       "/api/products/mine?page=2",
@@ -299,13 +305,40 @@ describe("catalog hooks", () => {
     );
     const { queryClient, wrapper } = wrapperFor();
 
-    const { result } = renderHook(() => useMyProducts(2), { wrapper });
+    const { result } = renderHook(
+      () => useMyProducts({ page: 2 }),
+      { wrapper },
+    );
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(fetchMock.mock.calls[0][0]).toBe("/api/products/mine?page=2");
     expect(queryClient.getQueryData(myProductsPageKey(2))).toEqual(
       page([product]),
     );
+  });
+
+  it("useMyProducts passes low-stock and ordering options to the API and cache key", async () => {
+    const fetchMock = mockFetch((url) =>
+      url === "/api/products/mine?low_stock=true&ordering=stock"
+        ? jsonResponse(page([product]))
+        : undefined,
+    );
+    const { queryClient, wrapper } = wrapperFor();
+
+    const { result } = renderHook(
+      () => useMyProducts({ ordering: "stock", lowStock: true }),
+      { wrapper },
+    );
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      "/api/products/mine?low_stock=true&ordering=stock",
+    );
+    expect(
+      queryClient.getQueryData(
+        myProductsPageKey(1, { ordering: "stock", lowStock: true }),
+      ),
+    ).toEqual(page([product]));
   });
 
   it("does not retry a 404 on useProducts or useMyProducts", async () => {
@@ -321,7 +354,7 @@ describe("catalog hooks", () => {
     expect(products.result.current.error).toBeInstanceOf(ApiError);
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
-    const mine = renderHook(() => useMyProducts(2), { wrapper });
+    const mine = renderHook(() => useMyProducts({ page: 2 }), { wrapper });
     await waitFor(() => expect(mine.result.current.isError).toBe(true));
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
@@ -427,7 +460,6 @@ describe("catalog hooks", () => {
       name: "Updated Mug",
       description: "Hand painted mug",
       price: "299",
-      stock: "12",
       category: "3",
     };
     const updated = await updateProduct(7, base);
@@ -445,6 +477,7 @@ describe("catalog hooks", () => {
     >;
     expect(firstBody).toEqual(base);
     expect(firstBody).not.toHaveProperty("image");
+    expect(firstBody).not.toHaveProperty("stock");
     expect((firstInit?.headers as Headers).get("Content-Type")).toBe(
       "application/json",
     );
@@ -471,7 +504,6 @@ describe("catalog hooks", () => {
       name: "Ceramic Mug",
       description: "Hand painted mug",
       price: "299",
-      stock: "12",
       category: "3",
       image,
     });
@@ -482,6 +514,49 @@ describe("catalog hooks", () => {
     const body = init?.body as FormData;
     expect(body.get("name")).toBe("Ceramic Mug");
     expect(body.get("image")).toBe(image);
+    expect(body.get("stock")).toBeNull();
     expect((init?.headers as Headers).get("Content-Type")).toBeNull();
+  });
+
+  it("updateProductStock posts the new stock and returns the product", async () => {
+    const updated = { ...product, stock: 2, is_low_stock: true };
+    const fetchMock = mockFetch((url, init) => {
+      if (url === "/api/products/7/stock/" && init?.method === "POST") {
+        return jsonResponse(updated);
+      }
+      return undefined;
+    });
+
+    await expect(updateProductStock(7, 2)).resolves.toEqual(updated);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/products/7/stock/");
+    expect(init?.method).toBe("POST");
+    expect((init?.headers as Headers).get("Content-Type")).toBe(
+      "application/json",
+    );
+    expect(JSON.parse(init?.body as string)).toEqual({ stock: 2 });
+  });
+
+  it("useUpdateStock invalidates cached inventory queries", async () => {
+    mockFetch((url) =>
+      url === "/api/products/7/stock/"
+        ? jsonResponse({ ...product, stock: 2, is_low_stock: true })
+        : undefined,
+    );
+    const { queryClient, wrapper } = wrapperFor();
+    const inventoryKey = myProductsPageKey(1, {
+      ordering: "stock",
+      lowStock: true,
+    });
+    queryClient.setQueryData(inventoryKey, page([product]));
+
+    const { result } = renderHook(() => useUpdateStock(), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({ id: 7, stock: 2 });
+    });
+
+    await waitFor(() =>
+      expect(queryClient.getQueryState(inventoryKey)?.isInvalidated).toBe(true),
+    );
   });
 });

@@ -22,8 +22,13 @@ import {
   type CartItem,
 } from "@/lib/cart";
 import { formatPrice } from "@/lib/catalog";
-import { deliveryFeeFor } from "@/lib/orders";
+import {
+  deliveryFeeFor,
+  meetsFreeDelivery,
+  useDeliverySettings,
+} from "@/lib/orders";
 import { useHydrated } from "@/lib/use-hydrated";
+import { cn } from "@/lib/utils";
 
 function lineTotal(item: CartItem): number {
   return Number(item.price) * item.quantity;
@@ -155,6 +160,9 @@ export function CartView() {
   const items = useCartItems();
   const count = useCartCount();
   const subtotal = useCartSubtotal();
+  const settings = useDeliverySettings({
+    enabled: hydrated && items.length > 0,
+  });
 
   if (!hydrated) {
     return <CartSkeleton />;
@@ -164,8 +172,39 @@ export function CartView() {
     return <EmptyCart />;
   }
 
-  const deliveryFee = deliveryFeeFor(subtotal);
+  if (settings.isError) {
+    return (
+      <div className="rounded-3xl bg-card p-8 text-center ring-1 ring-foreground/10">
+        <h1 className="text-xl font-semibold">
+          Could not load delivery settings
+        </h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Check your connection and try again.
+        </p>
+        <Button
+          variant="outline"
+          className="mt-4"
+          onClick={() => settings.refetch()}
+        >
+          Try again
+        </Button>
+      </div>
+    );
+  }
+
+  if (!settings.data) {
+    return <CartSkeleton />;
+  }
+
+  const threshold = settings.data.free_delivery_above;
+  const deliveryFee = deliveryFeeFor(subtotal, settings.data);
   const total = subtotal + deliveryFee;
+  const freeDeliveryPromise =
+    threshold !== null
+      ? `Free delivery on orders above ${formatPrice(threshold)}`
+      : Number(settings.data.delivery_fee) === 0
+        ? "Free delivery on every order"
+        : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -253,9 +292,9 @@ export function CartView() {
               Secure Checkout · Cash on Delivery
             </p>
 
-            {deliveryFee === 0 ? (
+            {threshold !== null && meetsFreeDelivery(subtotal, threshold) ? (
               <p className="text-center text-xs text-muted-foreground">
-                Delivery is free on orders above ₹500.
+                Delivery is free on orders above {formatPrice(threshold)}.
               </p>
             ) : null}
           </div>
@@ -264,12 +303,21 @@ export function CartView() {
 
       <section
         aria-label="Bazaar promises"
-        className="grid gap-3 rounded-2xl bg-primary/5 px-5 py-4 ring-1 ring-primary/10 sm:grid-cols-2 sm:gap-0 sm:divide-x sm:divide-primary/15"
+        className={cn(
+          "grid gap-3 rounded-2xl bg-primary/5 px-5 py-4 ring-1 ring-primary/10",
+          freeDeliveryPromise !== null &&
+            "sm:grid-cols-2 sm:gap-0 sm:divide-x sm:divide-primary/15",
+        )}
       >
-        <p className="flex items-center justify-center gap-2 text-sm font-medium sm:px-4">
-          <Truck className="size-5 shrink-0 text-foreground" aria-hidden="true" />
-          Free delivery on orders above ₹500
-        </p>
+        {freeDeliveryPromise !== null ? (
+          <p className="flex items-center justify-center gap-2 text-sm font-medium sm:px-4">
+            <Truck
+              className="size-5 shrink-0 text-foreground"
+              aria-hidden="true"
+            />
+            {freeDeliveryPromise}
+          </p>
+        ) : null}
         <p className="flex items-center justify-center gap-2 text-sm font-medium sm:px-4">
           <Heart className="size-5 shrink-0 text-foreground" aria-hidden="true" />
           Support Local Businesses

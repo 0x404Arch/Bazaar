@@ -10,7 +10,7 @@ import { CartView } from "@/components/cart-view";
 import { CheckoutView } from "@/components/checkout-view";
 import type { User } from "@/lib/auth";
 import { useCartStore, type CartItem } from "@/lib/cart";
-import type { Order } from "@/lib/orders";
+import type { DeliverySettings, Order } from "@/lib/orders";
 import {
   jsonResponse,
   mockAnonymousSession,
@@ -58,6 +58,11 @@ const order: Order = {
   items: [],
 };
 
+const settings: DeliverySettings = {
+  delivery_fee: "40.00",
+  free_delivery_above: "500.00",
+};
+
 function fillForm() {
   fireEvent.change(screen.getByLabelText("Full name"), {
     target: { value: "Asha Rao" },
@@ -75,10 +80,15 @@ function mockSignedInWithOrders(
     url: string,
     init?: RequestInit,
   ) => Response | Promise<Response> | undefined,
+  onDeliverySettings: () => Response | Promise<Response> = () =>
+    jsonResponse(settings),
 ) {
   return mockFetch((url, init) => {
     if (url === "/api/auth/me") {
       return jsonResponse(buyer);
+    }
+    if (url === "/api/delivery-settings") {
+      return onDeliverySettings();
     }
     return onOrders(url, init);
   });
@@ -311,7 +321,7 @@ describe("CheckoutView", () => {
     cleanup();
     renderWithClient(<CartView />);
     expect(
-      screen.getByRole("button", {
+      await screen.findByRole("button", {
         name: "Increase quantity for Fresh Apples (1kg)",
       }),
     ).toBeDisabled();
@@ -495,9 +505,58 @@ describe("CheckoutView", () => {
     ).toHaveLength(1);
   });
 
+  it("shows an error card and retries when delivery settings fail", async () => {
+    let attempts = 0;
+    mockSignedInWithOrders(
+      () => undefined,
+      () => {
+        attempts += 1;
+        return attempts === 1
+          ? jsonResponse({ detail: "boom" }, 500)
+          : jsonResponse(settings);
+      },
+    );
+    renderWithClient(<CheckoutView />);
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "Could not load delivery settings",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText("Full name")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Checkout" }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Full name")).toBeInTheDocument();
+  });
+
+  it("uses the server's delivery fee in the order summary", async () => {
+    mockSignedInWithOrders(
+      () => undefined,
+      () =>
+        jsonResponse({
+          delivery_fee: "25.00",
+          free_delivery_above: "1000.00",
+        }),
+    );
+    renderWithClient(<CheckoutView />);
+
+    expect(
+      await screen.findByRole("heading", { name: "Checkout" }),
+    ).toBeInTheDocument();
+    const summary = screen.getByRole("complementary", {
+      name: "Order Summary",
+    });
+    expect(within(summary).getByText("₹25")).toBeInTheDocument();
+    expect(within(summary).getByText("₹265")).toBeInTheDocument();
+  });
+
   it("shows a card linking to products instead of the form for an empty cart", async () => {
     useCartStore.setState({ items: [] });
-    mockSignedInWithOrders(() => undefined);
+    const fetchMock = mockSignedInWithOrders(() => undefined);
     renderWithClient(<CheckoutView />);
 
     expect(
@@ -509,5 +568,62 @@ describe("CheckoutView", () => {
     expect(
       screen.queryByRole("button", { name: "Place Order" }),
     ).not.toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(([url]) => url === "/api/delivery-settings"),
+    ).toBe(false);
+  });
+
+  it("charges the fee when no free-delivery threshold is configured", async () => {
+    mockSignedInWithOrders(
+      () => undefined,
+      () => jsonResponse({ delivery_fee: "35.00", free_delivery_above: null }),
+    );
+    renderWithClient(<CheckoutView />);
+
+    expect(
+      await screen.findByRole("heading", { name: "Checkout" }),
+    ).toBeInTheDocument();
+    const summary = screen.getByRole("complementary", {
+      name: "Order Summary",
+    });
+    expect(within(summary).getByText("₹35")).toBeInTheDocument();
+    expect(within(summary).getByText("₹275")).toBeInTheDocument();
+  });
+
+  it("shows free delivery when the configured fee is zero", async () => {
+    mockSignedInWithOrders(
+      () => undefined,
+      () => jsonResponse({ delivery_fee: "0.00", free_delivery_above: null }),
+    );
+    renderWithClient(<CheckoutView />);
+
+    expect(
+      await screen.findByRole("heading", { name: "Checkout" }),
+    ).toBeInTheDocument();
+    const summary = screen.getByRole("complementary", {
+      name: "Order Summary",
+    });
+    expect(within(summary).getByText("Free")).toBeInTheDocument();
+    // Line total, subtotal and total all display ₹240 with a zero fee.
+    expect(within(summary).getAllByText("₹240")).toHaveLength(3);
+  });
+
+  it("waives delivery at the exact custom threshold", async () => {
+    mockSignedInWithOrders(
+      () => undefined,
+      () =>
+        jsonResponse({ delivery_fee: "30.00", free_delivery_above: "240.00" }),
+    );
+    renderWithClient(<CheckoutView />);
+
+    expect(
+      await screen.findByRole("heading", { name: "Checkout" }),
+    ).toBeInTheDocument();
+    const summary = screen.getByRole("complementary", {
+      name: "Order Summary",
+    });
+    // Subtotal is 2 × ₹120 = ₹240, exactly the threshold.
+    expect(within(summary).getByText("Free")).toBeInTheDocument();
+    expect(within(summary).getAllByText("₹240")).toHaveLength(3);
   });
 });

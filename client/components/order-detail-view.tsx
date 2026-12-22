@@ -189,9 +189,14 @@ function OrderDetailFor({ id }: { id: string }) {
                       item.product_name
                     )}
                   </p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    Qty {item.quantity} × {formatPrice(item.price)}
-                  </p>
+                  <div className="mt-1 flex flex-wrap items-center gap-2">
+                    <p className="text-xs text-muted-foreground">
+                      Qty {item.quantity} × {formatPrice(item.price)}
+                    </p>
+                    <Badge variant={orderStatusVariant(item.status)}>
+                      {item.status_display}
+                    </Badge>
+                  </div>
                 </div>
                 <p className="text-sm font-bold">
                   {formatPrice(item.line_total)}

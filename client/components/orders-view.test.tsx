@@ -49,6 +49,8 @@ const order: Order = {
       quantity: 2,
       price: "60.00",
       line_total: "120.00",
+      status: "confirmed",
+      status_display: "Confirmed",
     },
     {
       id: 2,
@@ -58,6 +60,8 @@ const order: Order = {
       quantity: 1,
       price: "60.00",
       line_total: "60.00",
+      status: "shipped",
+      status_display: "Shipped",
     },
   ],
 };

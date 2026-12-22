@@ -11,6 +11,7 @@ const product: Product = {
   description: "Hand painted mug",
   price: "299.00",
   stock: 12,
+  is_low_stock: false,
   category: 4,
   category_name: "Home & Living",
   category_slug: "home-living",

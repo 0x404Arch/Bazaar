@@ -17,6 +17,7 @@ export type Product = {
   description: string;
   price: string;
   stock: number;
+  is_low_stock: boolean;
   category: number;
   category_name: string;
   category_slug: string;
@@ -46,14 +47,20 @@ export type ProductFilters = {
   page?: number;
 };
 
-/** Form values for creating or editing a product. */
+/** Form values for creating or editing a product. Stock is only sent on create. */
 export type ProductInput = {
   name: string;
   description: string;
   price: string;
-  stock: string;
+  stock?: string;
   category: string;
   image?: File | null;
+};
+
+export type MyProductsQuery = {
+  page?: number;
+  ordering?: string;
+  lowStock?: boolean;
 };
 
 export const categoriesKey = ["categories"] as const;
@@ -63,8 +70,21 @@ export const productListKey = (filters: ProductFilters) =>
 export const productKey = (id: string | number) =>
   [...productsKey, "detail", String(id)] as const;
 export const myProductsKey = [...productsKey, "mine"] as const;
-export const myProductsPageKey = (page: number) =>
-  [...myProductsKey, page] as const;
+export const myProductsPageKey = (
+  page: number,
+  options: { ordering?: string; lowStock?: boolean } = {},
+): readonly (string | number | boolean)[] => {
+  const normalized = page > 1 ? page : 1;
+  if (!options.ordering && !options.lowStock) {
+    return [...myProductsKey, normalized];
+  }
+  return [
+    ...myProductsKey,
+    normalized,
+    options.ordering ?? "",
+    Boolean(options.lowStock),
+  ];
+};
 
 /** Prices arrive as decimal strings such as "120.00". */
 export function formatPrice(price: string): string {
@@ -131,9 +151,27 @@ export function fetchProduct(id: string | number): Promise<Product> {
   return apiFetch<Product>(`/api/products/${id}`);
 }
 
-export function fetchMyProducts(page = 1): Promise<Paginated<Product>> {
-  const query = page > 1 ? `?page=${page}` : "";
-  return apiFetch<Paginated<Product>>(`/api/products/mine${query}`);
+function myProductsQueryString(query: MyProductsQuery): string {
+  const params = new URLSearchParams();
+  if (query.lowStock) {
+    params.set("low_stock", "true");
+  }
+  if (query.ordering) {
+    params.set("ordering", query.ordering);
+  }
+  if (query.page && query.page > 1) {
+    params.set("page", String(query.page));
+  }
+  const search = params.toString();
+  return search ? `?${search}` : "";
+}
+
+export function fetchMyProducts(
+  query: MyProductsQuery = {},
+): Promise<Paginated<Product>> {
+  return apiFetch<Paginated<Product>>(
+    `/api/products/mine${myProductsQueryString(query)}`,
+  );
 }
 
 function toFormData(input: ProductInput): FormData {
@@ -141,7 +179,9 @@ function toFormData(input: ProductInput): FormData {
   form.append("name", input.name);
   form.append("description", input.description);
   form.append("price", input.price);
-  form.append("stock", input.stock);
+  if (input.stock !== undefined) {
+    form.append("stock", input.stock);
+  }
   form.append("category", input.category);
   if (input.image) {
     form.append("image", input.image);
@@ -179,6 +219,13 @@ export function updateProduct(
 
 export function deleteProduct(id: number): Promise<null> {
   return apiFetch<null>(`/api/products/${id}`, { method: "DELETE" });
+}
+
+export function updateProductStock(id: number, stock: number): Promise<Product> {
+  return apiFetch<Product>(`/api/products/${id}/stock/`, {
+    method: "POST",
+    body: JSON.stringify({ stock }),
+  });
 }
 
 export function useCategories() {
@@ -250,14 +297,16 @@ export function useProduct(id: string | number) {
   });
 }
 
-export function useMyProducts(page = 1) {
-  const normalized = page > 1 ? page : 1;
+export function useMyProducts(query: MyProductsQuery = {}) {
+  const page = query.page && query.page > 1 ? query.page : 1;
+  const ordering = query.ordering?.trim() || undefined;
+  const lowStock = Boolean(query.lowStock);
   const hydrated = useHydrated();
   const retry = useCatalogRetry();
-  const key = myProductsPageKey(normalized);
+  const key = myProductsPageKey(page, { ordering, lowStock });
   return useQuery({
     queryKey: hydrated ? key : ([...key, "hydrating"] as const),
-    queryFn: () => fetchMyProducts(normalized),
+    queryFn: () => fetchMyProducts({ page, ordering, lowStock }),
     retry,
     enabled: hydrated,
   });
@@ -289,6 +338,15 @@ export function useDeleteProduct() {
   const invalidate = useInvalidateProducts();
   return useMutation({
     mutationFn: deleteProduct,
+    onSuccess: () => invalidate(),
+  });
+}
+
+export function useUpdateStock() {
+  const invalidate = useInvalidateProducts();
+  return useMutation({
+    mutationFn: ({ id, stock }: { id: number; stock: number }) =>
+      updateProductStock(id, stock),
     onSuccess: () => invalidate(),
   });
 }

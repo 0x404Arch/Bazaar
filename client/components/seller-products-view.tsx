@@ -2,8 +2,8 @@
 
 import { ImageIcon, Pencil, Trash2 } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
 import { useState, type ChangeEvent, type FormEvent } from "react";
+import { SellerGate } from "@/components/seller-gate";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -15,7 +15,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api";
-import { useMe } from "@/lib/auth";
 import {
   formatPrice,
   useCategories,
@@ -129,7 +128,7 @@ function ProductForm({
     name: product?.name ?? "",
     description: product?.description ?? "",
     price: product?.price ?? "",
-    stock: product ? String(product.stock) : "",
+    stock: "",
     category: product ? String(product.category) : "",
   });
   const [image, setImage] = useState<File | null>(null);
@@ -179,11 +178,13 @@ function ProductForm({
     } else if (!Number.isFinite(price) || price < 0) {
       fields.price = "Enter a valid price.";
     }
-    const stock = Number(values.stock);
-    if (!values.stock.trim()) {
-      fields.stock = "Stock is required.";
-    } else if (!Number.isInteger(stock) || stock < 0) {
-      fields.stock = "Enter a whole number of items.";
+    if (!product) {
+      const stock = Number(values.stock);
+      if (!values.stock.trim()) {
+        fields.stock = "Stock is required.";
+      } else if (!Number.isInteger(stock) || stock < 0) {
+        fields.stock = "Enter a whole number of items.";
+      }
     }
     if (!values.category) {
       fields.category = "Choose a category.";
@@ -198,7 +199,6 @@ function ProductForm({
       name: values.name.trim(),
       description: values.description.trim(),
       price: values.price.trim(),
-      stock: values.stock.trim(),
       category: values.category,
       // A newly chosen file wins over the remove checkbox; undefined keeps the image.
       image: image ?? (removeImage ? null : undefined),
@@ -213,6 +213,7 @@ function ProductForm({
         },
       );
     } else {
+      input.stock = values.stock.trim();
       create.mutate(input, {
         onSuccess: () => {
           reset();
@@ -301,28 +302,30 @@ function ProductForm({
               />
             </div>
 
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="product-stock">Stock</Label>
-              <Input
-                id="product-stock"
-                name="stock"
-                type="number"
-                inputMode="numeric"
-                min="0"
-                step="1"
-                value={values.stock}
-                onChange={updateField("stock")}
-                disabled={pending}
-                aria-invalid={errors.fields.stock ? true : undefined}
-                aria-describedby={
-                  errors.fields.stock ? "product-stock-error" : undefined
-                }
-              />
-              <FieldError
-                id="product-stock-error"
-                message={errors.fields.stock}
-              />
-            </div>
+            {product ? null : (
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="product-stock">Stock</Label>
+                <Input
+                  id="product-stock"
+                  name="stock"
+                  type="number"
+                  inputMode="numeric"
+                  min="0"
+                  step="1"
+                  value={values.stock}
+                  onChange={updateField("stock")}
+                  disabled={pending}
+                  aria-invalid={errors.fields.stock ? true : undefined}
+                  aria-describedby={
+                    errors.fields.stock ? "product-stock-error" : undefined
+                  }
+                />
+                <FieldError
+                  id="product-stock-error"
+                  message={errors.fields.stock}
+                />
+              </div>
+            )}
           </div>
 
           <div className="flex flex-col gap-2">
@@ -473,7 +476,7 @@ function MyProductList({
   onDeleted: (id: number) => void;
 }) {
   const [page, setPage] = useState(1);
-  const products = useMyProducts(page);
+  const products = useMyProducts({ page });
   const remove = useDeleteProduct();
   const [error, setError] = useState<string | null>(null);
 
@@ -646,94 +649,30 @@ function MyProductList({
 }
 
 export function SellerProductsView() {
-  const me = useMe();
   const [editing, setEditing] = useState<Product | null>(null);
 
-  if (me.isPending) {
-    return (
-      <div className="flex flex-col gap-3" aria-busy="true">
-        <div className="h-20 animate-pulse rounded-xl bg-muted" />
-        <div className="h-20 animate-pulse rounded-xl bg-muted" />
-        <span className="sr-only">Loading your seller account…</span>
-      </div>
-    );
-  }
-
-  if (me.isError) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Could not load your account</CardTitle>
-          <CardDescription>
-            Check your connection and try again.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Button variant="outline" onClick={() => me.refetch()}>
-            Try again
-          </Button>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  if (!me.data) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Sign in to manage your products</CardTitle>
-          <CardDescription>
-            Seller tools are available to signed-in sellers.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-wrap gap-2">
-          <Button asChild>
-            <Link href="/login">Sign in</Link>
-          </Button>
-          <Button asChild variant="outline">
-            <Link href="/register">Create an account</Link>
-          </Button>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  if (!me.data.is_seller) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Only sellers can list products</CardTitle>
-          <CardDescription>
-            Your account is set up as a buyer. An admin enables seller access
-            for people who want to sell on Bazaar.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Button asChild variant="outline">
-            <Link href="/become-seller">How to become a seller</Link>
-          </Button>
-        </CardContent>
-      </Card>
-    );
-  }
-
   return (
-    <div className="flex flex-col gap-8 lg:grid lg:grid-cols-[1.1fr_1fr] lg:items-start">
-      <section aria-label="Your listings" className="flex min-w-0 flex-col gap-4">
-        <MyProductList
-          editingId={editing?.id ?? null}
-          onEdit={setEditing}
-          onDeleted={(id) =>
-            setEditing((current) => (current?.id === id ? null : current))
-          }
-        />
-      </section>
+    <SellerGate>
+      <div className="flex flex-col gap-8 lg:grid lg:grid-cols-[1.1fr_1fr] lg:items-start">
+        <section
+          aria-label="Your listings"
+          className="flex min-w-0 flex-col gap-4"
+        >
+          <MyProductList
+            editingId={editing?.id ?? null}
+            onEdit={setEditing}
+            onDeleted={(id) =>
+              setEditing((current) => (current?.id === id ? null : current))
+            }
+          />
+        </section>
 
-      <ProductForm
-        key={editing?.id ?? "new"}
-        product={editing}
-        onDone={() => setEditing(null)}
-      />
-    </div>
+        <ProductForm
+          key={editing?.id ?? "new"}
+          product={editing}
+          onDone={() => setEditing(null)}
+        />
+      </div>
+    </SellerGate>
   );
 }

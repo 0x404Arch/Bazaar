@@ -37,6 +37,7 @@ const product: Product = {
   description: "Crisp apples from the farm",
   price: "120.00",
   stock: 10,
+  is_low_stock: false,
   category: 1,
   category_name: "Fresh Produce",
   category_slug: "fresh-produce",
@@ -79,7 +80,7 @@ describe("SellerProductsView", () => {
     renderWithClient(<SellerProductsView />);
 
     expect(
-      await screen.findByText("Sign in to manage your products"),
+      await screen.findByText("Sign in to use seller tools"),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
       "href",
@@ -94,7 +95,7 @@ describe("SellerProductsView", () => {
     renderWithClient(<SellerProductsView />);
 
     expect(
-      await screen.findByText("Only sellers can list products"),
+      await screen.findByText("Only sellers can use seller tools"),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "How to become a seller" }),
@@ -132,7 +133,7 @@ describe("SellerProductsView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Edit Fresh Apples" }));
     expect(screen.getByLabelText("Name")).toHaveValue("Fresh Apples");
     expect(screen.getByLabelText("Price (₹)")).toHaveValue(120);
-    expect(screen.getByLabelText("Stock")).toHaveValue(10);
+    expect(screen.queryByLabelText("Stock")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Category")).toHaveValue("1");
     expect(
       screen.queryByRole("checkbox", { name: "Remove current image" }),
@@ -156,9 +157,9 @@ describe("SellerProductsView", () => {
         name: "Green Apples",
         description: "Crisp apples from the farm",
         price: "120.00",
-        stock: "10",
         category: "1",
       });
+      expect(body).not.toHaveProperty("stock");
       expect(body).not.toHaveProperty("image");
       expect((call?.[1]?.headers as Headers).get("Content-Type")).toBe(
         "application/json",
@@ -534,6 +535,7 @@ describe("SellerProductsView", () => {
       expect(body).toBeInstanceOf(FormData);
       expect(body.get("name")).toBe("Fresh Apples");
       expect(body.get("image")).toBe(file);
+      expect(body.get("stock")).toBeNull();
       expect((call?.[1]?.headers as Headers).get("Content-Type")).toBeNull();
     });
   });

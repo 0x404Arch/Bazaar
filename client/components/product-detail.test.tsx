@@ -22,6 +22,7 @@ const product: Product = {
   description: "Hand painted mug\nMade in Jaipur",
   price: "299.00",
   stock: 3,
+  is_low_stock: true,
   category: 4,
   category_name: "Home & Living",
   category_slug: "home-living",

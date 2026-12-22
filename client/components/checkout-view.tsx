@@ -20,7 +20,11 @@ import {
   useCartSubtotal,
 } from "@/lib/cart";
 import { formatPrice } from "@/lib/catalog";
-import { deliveryFeeFor, usePlaceOrder } from "@/lib/orders";
+import {
+  deliveryFeeFor,
+  useDeliverySettings,
+  usePlaceOrder,
+} from "@/lib/orders";
 import { useHydrated } from "@/lib/use-hydrated";
 
 type ShippingFields = {
@@ -197,6 +201,9 @@ export function CheckoutView() {
   const subtotal = useCartSubtotal();
   const clearCart = useCartStore((state) => state.clear);
   const placeOrder = usePlaceOrder();
+  const settings = useDeliverySettings({
+    enabled: hydrated && items.length > 0,
+  });
 
   const [values, setValues] = useState<ShippingFields>(emptyFields);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -318,7 +325,31 @@ export function CheckoutView() {
     );
   }
 
-  const deliveryFee = deliveryFeeFor(subtotal);
+  if (settings.isError) {
+    return (
+      <div className="rounded-3xl bg-card p-8 text-center ring-1 ring-foreground/10">
+        <h1 className="text-xl font-semibold">
+          Could not load delivery settings
+        </h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Check your connection and try again.
+        </p>
+        <Button
+          variant="outline"
+          className="mt-4"
+          onClick={() => settings.refetch()}
+        >
+          Try again
+        </Button>
+      </div>
+    );
+  }
+
+  if (!settings.data) {
+    return <CheckoutSkeleton />;
+  }
+
+  const deliveryFee = deliveryFeeFor(subtotal, settings.data);
   const total = subtotal + deliveryFee;
 
   return (

@@ -21,6 +21,7 @@ function makeProduct(id: number, name: string, price = "120.00"): Product {
     description: "Fresh and local",
     price,
     stock: 10,
+    is_low_stock: false,
     category: 1,
     category_name: "Fresh Produce",
     category_slug: "fresh-produce",

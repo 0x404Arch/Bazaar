@@ -1,8 +1,9 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CartView } from "@/components/cart-view";
 import { useCartStore, type CartItem } from "@/lib/cart";
-import { renderWithClient } from "@/test-utils";
+import type { DeliverySettings } from "@/lib/orders";
+import { jsonResponse, mockFetch, renderWithClient } from "@/test-utils";
 
 const apple: CartItem = {
   productId: 3,
@@ -24,8 +25,24 @@ const banana: CartItem = {
   quantity: 1,
 };
 
+const settings: DeliverySettings = {
+  delivery_fee: "40.00",
+  free_delivery_above: "500.00",
+};
+
 function setCart(items: CartItem[]) {
   useCartStore.setState({ items });
+}
+
+/** Serves the public delivery settings endpoint; any other URL is unexpected. */
+function mockDeliverySettings(value: DeliverySettings = settings) {
+  return mockFetch((url) =>
+    url === "/api/delivery-settings" ? jsonResponse(value) : undefined,
+  );
+}
+
+async function summary() {
+  return screen.findByRole("complementary", { name: "Order Summary" });
 }
 
 beforeEach(() => {
@@ -42,13 +59,14 @@ afterEach(() => {
 });
 
 describe("CartView", () => {
-  it("renders items with sellers, totals and the trust strip", () => {
+  it("renders items with sellers, totals and the trust strip", async () => {
     setCart([apple, banana]);
+    mockDeliverySettings();
     renderWithClient(<CartView />);
 
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      /Your Cart\s*\(3 items\)/,
-    );
+    expect(
+      await screen.findByRole("heading", { level: 1 }),
+    ).toHaveTextContent(/Your Cart\s*\(3 items\)/);
     expect(
       screen.getByRole("link", { name: /Continue Shopping/ }),
     ).toHaveAttribute("href", "/products");
@@ -65,18 +83,16 @@ describe("CartView", () => {
       within(items).getByRole("link", { name: "Fresh Apples (1kg)" }),
     ).toHaveAttribute("href", "/products/3");
 
-    const summary = screen.getByRole("complementary", {
-      name: "Order Summary",
-    });
-    expect(within(summary).getByText("Subtotal")).toBeInTheDocument();
-    expect(within(summary).getByText("₹300")).toBeInTheDocument();
-    expect(within(summary).getByText("₹40")).toBeInTheDocument();
-    expect(within(summary).getByText("₹340")).toBeInTheDocument();
+    const orderSummary = await summary();
+    expect(within(orderSummary).getByText("Subtotal")).toBeInTheDocument();
+    expect(within(orderSummary).getByText("₹300")).toBeInTheDocument();
+    expect(within(orderSummary).getByText("₹40")).toBeInTheDocument();
+    expect(within(orderSummary).getByText("₹340")).toBeInTheDocument();
     expect(
-      within(summary).getByRole("link", { name: /Proceed to Checkout/ }),
+      within(orderSummary).getByRole("link", { name: /Proceed to Checkout/ }),
     ).toHaveAttribute("href", "/checkout");
     expect(
-      within(summary).getByText("Secure Checkout · Cash on Delivery"),
+      within(orderSummary).getByText("Secure Checkout · Cash on Delivery"),
     ).toBeInTheDocument();
 
     expect(
@@ -88,15 +104,14 @@ describe("CartView", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("updates the line total, subtotal and total from the stepper", () => {
+  it("updates the line total, subtotal and total from the stepper", async () => {
     setCart([{ ...apple, quantity: 1, stock: 3 }]);
+    mockDeliverySettings();
     renderWithClient(<CartView />);
 
+    const orderSummary = await summary();
     const items = screen.getByRole("region", { name: "Cart items" });
-    const summary = screen.getByRole("complementary", {
-      name: "Order Summary",
-    });
-    expect(within(summary).getByText("₹160")).toBeInTheDocument();
+    expect(within(orderSummary).getByText("₹160")).toBeInTheDocument();
 
     const decrease = within(items).getByRole("button", {
       name: "Decrease quantity for Fresh Apples (1kg)",
@@ -109,22 +124,24 @@ describe("CartView", () => {
     fireEvent.click(increase);
     expect(within(items).getByText("2")).toBeInTheDocument();
     expect(within(items).getByText("₹240")).toBeInTheDocument();
-    expect(within(summary).getByText("₹280")).toBeInTheDocument();
+    expect(within(orderSummary).getByText("₹280")).toBeInTheDocument();
     expect(decrease).toBeEnabled();
 
     fireEvent.click(increase);
     expect(increase).toBeDisabled();
     expect(within(items).getByText("₹360")).toBeInTheDocument();
-    expect(within(summary).getByText("₹400")).toBeInTheDocument();
+    expect(within(orderSummary).getByText("₹400")).toBeInTheDocument();
 
     fireEvent.click(decrease);
     expect(within(items).getByText("₹240")).toBeInTheDocument();
   });
 
-  it("removes an item and shows the empty state once the cart is empty", () => {
+  it("removes an item and shows the empty state once the cart is empty", async () => {
     setCart([apple]);
+    mockDeliverySettings();
     renderWithClient(<CartView />);
 
+    await summary();
     fireEvent.click(
       screen.getByRole("button", { name: "Remove Fresh Apples (1kg)" }),
     );
@@ -139,7 +156,8 @@ describe("CartView", () => {
     expect(useCartStore.getState().items).toEqual([]);
   });
 
-  it("shows the empty state for an empty cart", () => {
+  it("shows the empty state without fetching delivery settings", () => {
+    const fetchMock = mockDeliverySettings();
     renderWithClient(<CartView />);
 
     expect(
@@ -148,20 +166,113 @@ describe("CartView", () => {
     expect(
       screen.queryByRole("complementary", { name: "Order Summary" }),
     ).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("shows free delivery above ₹500 and the threshold hint", () => {
+  it("shows free delivery above the configured threshold and the hint", async () => {
     setCart([{ ...apple, price: "250.00", quantity: 2 }]);
+    mockDeliverySettings();
     renderWithClient(<CartView />);
 
-    const summary = screen.getByRole("complementary", {
-      name: "Order Summary",
-    });
-    expect(within(summary).getByText("Free")).toBeInTheDocument();
-    expect(within(summary).queryByText("₹40")).not.toBeInTheDocument();
-    expect(within(summary).getAllByText("₹500")).toHaveLength(2);
+    const orderSummary = await summary();
+    expect(within(orderSummary).getByText("Free")).toBeInTheDocument();
+    expect(within(orderSummary).queryByText("₹40")).not.toBeInTheDocument();
+    expect(within(orderSummary).getAllByText("₹500")).toHaveLength(2);
     expect(
-      within(summary).getByText("Delivery is free on orders above ₹500."),
+      within(orderSummary).getByText("Delivery is free on orders above ₹500."),
     ).toBeInTheDocument();
+  });
+
+  it("uses a custom fee and threshold from the server", async () => {
+    setCart([apple, banana]);
+    mockDeliverySettings({
+      delivery_fee: "25.00",
+      free_delivery_above: "1000.00",
+    });
+    renderWithClient(<CartView />);
+
+    const orderSummary = await summary();
+    expect(within(orderSummary).getByText("₹25")).toBeInTheDocument();
+    expect(within(orderSummary).getByText("₹325")).toBeInTheDocument();
+    expect(
+      screen.getByText("Free delivery on orders above ₹1,000"),
+    ).toBeInTheDocument();
+  });
+
+  it("waives delivery at the exact custom threshold from float-prone prices", async () => {
+    // 19.99 × 5 = 99.95 in the server's decimals; JavaScript yields
+    // 99.94999999999999, which must still count as reaching the threshold.
+    setCart([{ ...apple, price: "19.99", quantity: 5 }]);
+    mockDeliverySettings({
+      delivery_fee: "40.00",
+      free_delivery_above: "99.95",
+    });
+    renderWithClient(<CartView />);
+
+    const orderSummary = await summary();
+    expect(within(orderSummary).getByText("Free")).toBeInTheDocument();
+    expect(within(orderSummary).queryByText("₹40")).not.toBeInTheDocument();
+  });
+
+  it("hides the free-delivery promise when no threshold is configured", async () => {
+    setCart([apple, banana]);
+    mockDeliverySettings({ delivery_fee: "40.00", free_delivery_above: null });
+    renderWithClient(<CartView />);
+
+    const orderSummary = await summary();
+    expect(within(orderSummary).getByText("₹40")).toBeInTheDocument();
+    expect(within(orderSummary).getByText("₹340")).toBeInTheDocument();
+    expect(screen.queryByText(/Free delivery/)).not.toBeInTheDocument();
+    expect(screen.getByText("Support Local Businesses")).toBeInTheDocument();
+  });
+
+  it("promises free delivery on every order when the fee is zero", async () => {
+    setCart([apple, banana]);
+    mockDeliverySettings({ delivery_fee: "0.00", free_delivery_above: null });
+    renderWithClient(<CartView />);
+
+    const orderSummary = await summary();
+    expect(within(orderSummary).getByText("Free")).toBeInTheDocument();
+    expect(within(orderSummary).getAllByText("₹300")).toHaveLength(2);
+    expect(
+      screen.getByText("Free delivery on every order"),
+    ).toBeInTheDocument();
+  });
+
+  it("shows an error card and retries the delivery settings request", async () => {
+    setCart([apple, banana]);
+    let attempts = 0;
+    const fetchMock = mockFetch((url) => {
+      if (url !== "/api/delivery-settings") return undefined;
+      attempts += 1;
+      return attempts === 1
+        ? jsonResponse({ detail: "boom" }, 500)
+        : jsonResponse(settings);
+    });
+    renderWithClient(<CartView />);
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "Could not load delivery settings",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("complementary", { name: "Order Summary" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    const orderSummary = await summary();
+    expect(within(orderSummary).getByText("₹340")).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.filter(([url]) => url === "/api/delivery-settings"),
+    ).toHaveLength(2);
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("heading", {
+          name: "Could not load delivery settings",
+        }),
+      ).not.toBeInTheDocument(),
+    );
   });
 });
