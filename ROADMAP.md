@@ -4,7 +4,7 @@ Order matters; there are no dates. Tick the boxes as you go.
 
 There are two tracks. The **app track** builds the product. The **AWS track** is done by hand and moves from one EC2 server to RDS, S3, CloudFront, ECS and automated deployments. Each AWS step needs something from the app track first, and the checkpoints below show where.
 
-**Current phase:** Phase 3 (Cart and checkout) is complete. Next: Phase 4 (Seller tools).
+**Current phase:** Phase 4 (Seller tools) is complete. Next: Phase 5 (Polish and hardening).
 
 ---
 
@@ -71,10 +71,11 @@ Done when: the concurrency test passes and the audit has no open findings.
 
 Goal: sellers can run their shop.
 
-- [ ] Inventory view with stock levels and low-stock marker
-- [ ] Update stock safely (same locking rules as checkout)
-- [ ] Orders received by a seller, with status updates
-- [ ] Purchase orders (confirm what this means first, see Open decisions)
+- [x] Inventory view with stock levels and low-stock marker
+- [x] Update stock safely (same locking rules as checkout)
+- [x] Orders received by a seller, with status updates
+- [x] Purchase orders (confirm what this means first, see Open decisions)
+- [x] Delivery Fee Configuration & History (Control Panel): admin-managed global delivery fee with optional free-delivery threshold, append-only history, checkout totals linked to the settings row used, storefront estimates read live settings
 
 Done when: a seller can see and manage everything they sell.
 
@@ -116,8 +117,8 @@ Decide these before the phase that needs them.
 - **Role model** (Phase 1): decided. Roles are flags on `accounts.User`: seller is `is_seller`, admin is `is_staff`; any authenticated user is a buyer. See "Auth and roles" in `AGENTS.md`.
 - **JWT storage in the browser** (Phase 1): decided. Tokens live only in httpOnly cookies (`access_token`, `refresh_token`), never in JavaScript-readable storage or response bodies. See "Auth and roles" in `AGENTS.md`.
 - **Cart location** (Phase 3): decided. The cart lives in the browser in Zustand (persisted to `localStorage`); checkout sends only product ids and quantities, and the server recomputes every price and total inside the locked transaction.
-- **Order statuses** (Phase 3): decided. `pending`, `confirmed`, `shipped`, `delivered`, `cancelled`. Phase 3 creates `pending`; Phase 4 changes the rest.
-- **"Purchase orders"** (Phase 4): orders buyers place, or restock orders sellers create? These are different features.
+- **Order statuses** (Phase 3): decided. `pending`, `confirmed`, `shipped`, `delivered`, `cancelled`. Checkout creates `pending` items; sellers progress their own `OrderItem`s through allowed transitions; `Order.status` is derived from the items (least advanced non-cancelled status, or `cancelled` when all are cancelled). Cancelling restores stock.
+- **"Purchase orders"** (Phase 4): decided. In Bazaar a purchase order is a buyer's order seen from the seller's side; the seller orders view with status updates covers it. No separate model.
 - **Payments** (Phase 3): decided. Cash on delivery only, so no payment gateway. The mockup's Razorpay line becomes "Secure Checkout · Cash on Delivery".
 
 ## Not now
