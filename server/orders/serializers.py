@@ -1,7 +1,9 @@
+from decimal import Decimal
+
 from rest_framework import serializers
 
 from .models import Order, OrderItem
-from .services import place_order
+from .services import derive_status, place_order
 
 MAX_QUANTITY = 999
 MAX_ITEMS = 50
@@ -10,6 +12,7 @@ MAX_ITEMS = 50
 class OrderItemSerializer(serializers.ModelSerializer):
     image_url = serializers.SerializerMethodField()
     line_total = serializers.SerializerMethodField()
+    status_display = serializers.CharField(source="get_status_display", read_only=True)
 
     class Meta:
         model = OrderItem
@@ -21,7 +24,10 @@ class OrderItemSerializer(serializers.ModelSerializer):
             "quantity",
             "price",
             "line_total",
+            "status",
+            "status_display",
         )
+        read_only_fields = ("status",)
 
     def get_image_url(self, obj):
         return obj.product.image.url if obj.product and obj.product.image else None
@@ -50,6 +56,46 @@ class OrderSerializer(serializers.ModelSerializer):
             "created_at",
             "items",
         )
+
+
+class SellerOrderSerializer(serializers.ModelSerializer):
+    """An order as one seller sees it: only their items and no buyer details."""
+
+    status = serializers.SerializerMethodField()
+    status_display = serializers.SerializerMethodField()
+    item_total = serializers.SerializerMethodField()
+    items = OrderItemSerializer(source="seller_items", many=True, read_only=True)
+
+    class Meta:
+        model = Order
+        fields = (
+            "id",
+            "status",
+            "status_display",
+            "created_at",
+            "shipping_name",
+            "shipping_phone",
+            "shipping_address",
+            "item_total",
+            "items",
+        )
+
+    def get_status(self, obj):
+        return derive_status(obj.seller_items)
+
+    def get_status_display(self, obj):
+        return Order.Status(derive_status(obj.seller_items)).label
+
+    def get_item_total(self, obj):
+        total = sum(
+            (item.price * item.quantity for item in obj.seller_items),
+            Decimal("0.00"),
+        )
+        return f"{total:.2f}"
+
+
+class SellerStatusUpdateSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(choices=Order.Status.values)
 
 
 class OrderItemInputSerializer(serializers.Serializer):

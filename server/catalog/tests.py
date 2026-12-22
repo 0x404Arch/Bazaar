@@ -1,16 +1,23 @@
 import shutil
 import tempfile
+import threading
 from decimal import Decimal
 from io import BytesIO
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import override_settings
+from django.db import DatabaseError, connection
+from django.test import TransactionTestCase, override_settings
 from django.urls import reverse
 from PIL import Image
 from rest_framework.test import APITestCase
 
+from orders.exceptions import OutOfStock
+from orders.models import DeliveryFeeConfig, Order, OrderItem
+from orders.services import place_order
+
 from .models import Category, Product
+from .services import set_product_stock
 
 User = get_user_model()
 
@@ -36,6 +43,7 @@ PRODUCT_FIELDS = {
     "description",
     "price",
     "stock",
+    "is_low_stock",
     "category",
     "category_name",
     "category_slug",
@@ -460,6 +468,9 @@ class ProductWriteTests(APITestCase):
         self.assertEqual(response.status_code, 201)
         product = Product.objects.get()
         self.assertEqual(product.seller, self.seller)
+        self.assertEqual(product.stock, 7)
+        self.assertEqual(response.data["stock"], 7)
+        self.assertFalse(response.data["is_low_stock"])
         self.assertEqual(response.data["seller"], self.seller.id)
         self.assertEqual(response.data["seller_username"], "seller")
         self.assertEqual(response.data["category_slug"], "groceries")
@@ -708,13 +719,13 @@ class MineEndpointTests(APITestCase):
         )
         cls.buyer = User.objects.create_user(username="buyer", password="pw")
 
-    def make_product(self, seller, name="Product", price=Decimal("10.00")):
+    def make_product(self, seller, name="Product", price=Decimal("10.00"), stock=1):
         return Product.objects.create(
             seller=seller,
             category=self.category,
             name=name,
             price=price,
-            stock=1,
+            stock=stock,
         )
 
     def test_seller_sees_only_own_products_paginated(self):
@@ -780,3 +791,295 @@ class MineEndpointTests(APITestCase):
         response = self.client.get(MINE_URL)
 
         self.assertEqual(response.status_code, 401)
+
+    def test_mine_low_stock_filter_and_stock_ordering(self):
+        healthy = self.make_product(self.seller, name="Healthy", stock=10)
+        low = self.make_product(self.seller, name="Low", stock=3)
+        empty = self.make_product(self.seller, name="Empty", stock=0)
+        self.make_product(self.other_seller, name="Theirs", stock=0)
+        self.client.force_authenticate(self.seller)
+
+        low_stock = self.client.get(f"{MINE_URL}?low_stock=true")
+        ordered = self.client.get(f"{MINE_URL}?ordering=stock")
+
+        self.assertEqual(low_stock.status_code, 200)
+        self.assertEqual(
+            sorted(row["id"] for row in low_stock.data["results"]),
+            sorted([low.id, empty.id]),
+        )
+        self.assertEqual(
+            [row["id"] for row in ordered.data["results"]],
+            [empty.id, low.id, healthy.id],
+        )
+
+
+@override_settings(MEDIA_ROOT=MEDIA_ROOT)
+class StockActionTests(APITestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.category = Category.objects.get(slug="groceries")
+        cls.seller = User.objects.create_user(
+            username="seller", password="pw", is_seller=True
+        )
+        cls.other_seller = User.objects.create_user(
+            username="other", password="pw", is_seller=True
+        )
+        cls.buyer = User.objects.create_user(username="buyer", password="pw")
+        cls.admin = User.objects.create_superuser(
+            username="admin", email="a@example.com", password="pw"
+        )
+
+    def make_product(self, stock=10, **kwargs):
+        fields = {
+            "seller": self.seller,
+            "category": self.category,
+            "name": "Product",
+            "price": Decimal("10.00"),
+            "stock": stock,
+        }
+        fields.update(kwargs)
+        return Product.objects.create(**fields)
+
+    def stock_url(self, product):
+        return f"{PRODUCT_LIST_URL}{product.id}/stock/"
+
+    def test_owner_sets_stock_and_gets_low_stock_flag(self):
+        product = self.make_product(stock=10)
+        self.client.force_authenticate(self.seller)
+
+        response = self.client.post(
+            self.stock_url(product), {"stock": 3}, format="json"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(set(response.data), PRODUCT_FIELDS)
+        self.assertEqual(response.data["stock"], 3)
+        self.assertTrue(response.data["is_low_stock"])
+        product.refresh_from_db()
+        self.assertEqual(product.stock, 3)
+
+    def test_low_stock_boundary_includes_zero_and_five(self):
+        product = self.make_product()
+        self.client.force_authenticate(self.seller)
+
+        for stock, expected in ((0, True), (5, True), (6, False), (12, False)):
+            with self.subTest(stock=stock):
+                response = self.client.post(
+                    self.stock_url(product), {"stock": stock}, format="json"
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.data["stock"], stock)
+                self.assertIs(response.data["is_low_stock"], expected)
+
+    def test_invalid_stock_values_are_400(self):
+        product = self.make_product(stock=10)
+        self.client.force_authenticate(self.seller)
+
+        for stock in (-1, "abc", 1.5, 2_147_483_648):
+            with self.subTest(stock=stock):
+                response = self.client.post(
+                    self.stock_url(product), {"stock": stock}, format="json"
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("stock", response.data)
+        product.refresh_from_db()
+        self.assertEqual(product.stock, 10)
+
+    def test_missing_stock_is_400(self):
+        product = self.make_product(stock=10)
+        self.client.force_authenticate(self.seller)
+
+        response = self.client.post(self.stock_url(product), {}, format="json")
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("stock", response.data)
+        product.refresh_from_db()
+        self.assertEqual(product.stock, 10)
+
+    def test_anonymous_is_401(self):
+        product = self.make_product(stock=10)
+
+        response = self.client.post(
+            self.stock_url(product), {"stock": 2}, format="json"
+        )
+
+        self.assertEqual(response.status_code, 401)
+        product.refresh_from_db()
+        self.assertEqual(product.stock, 10)
+
+    def test_buyer_is_403(self):
+        product = self.make_product(stock=10)
+        self.client.force_authenticate(self.buyer)
+
+        response = self.client.post(
+            self.stock_url(product), {"stock": 2}, format="json"
+        )
+
+        self.assertEqual(response.status_code, 403)
+        product.refresh_from_db()
+        self.assertEqual(product.stock, 10)
+
+    def test_admin_without_seller_flag_is_403(self):
+        product = self.make_product(stock=10)
+        self.client.force_authenticate(self.admin)
+
+        response = self.client.post(
+            self.stock_url(product), {"stock": 2}, format="json"
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_other_seller_and_unknown_product_are_404(self):
+        product = self.make_product(stock=10)
+        self.client.force_authenticate(self.other_seller)
+
+        other = self.client.post(self.stock_url(product), {"stock": 2}, format="json")
+        self.client.force_authenticate(self.seller)
+        unknown = self.client.post(
+            f"{PRODUCT_LIST_URL}999999/stock/", {"stock": 2}, format="json"
+        )
+
+        self.assertEqual(other.status_code, 404)
+        self.assertEqual(unknown.status_code, 404)
+        product.refresh_from_db()
+        self.assertEqual(product.stock, 10)
+
+    def test_patch_cannot_change_stock(self):
+        product = self.make_product(stock=10)
+        self.client.force_authenticate(self.seller)
+
+        response = self.client.patch(
+            f"{PRODUCT_LIST_URL}{product.id}/",
+            {"price": "9.99", "stock": 0},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["stock"], 10)
+        product.refresh_from_db()
+        self.assertEqual(product.price, Decimal("9.99"))
+        self.assertEqual(product.stock, 10)
+
+    def test_public_list_low_stock_filter(self):
+        healthy = self.make_product(name="Healthy", stock=6)
+        at_threshold = self.make_product(name="At threshold", stock=5)
+        empty = self.make_product(name="Empty", stock=0)
+
+        for value in ("true", "TRUE", "1"):
+            response = self.client.get(PRODUCT_LIST_URL, {"low_stock": value})
+            self.assertEqual(
+                sorted(row["id"] for row in response.data["results"]),
+                sorted([at_threshold.id, empty.id]),
+            )
+        ignored = self.client.get(PRODUCT_LIST_URL, {"low_stock": "nope"})
+        self.assertEqual(ignored.data["count"], 3)
+        self.assertIn(healthy.id, {row["id"] for row in ignored.data["results"]})
+
+    def test_public_list_can_order_by_stock(self):
+        high = self.make_product(name="High", stock=10)
+        low = self.make_product(name="Low", stock=2)
+        mid = self.make_product(name="Mid", stock=5)
+
+        ascending = self.client.get(PRODUCT_LIST_URL, {"ordering": "stock"})
+        descending = self.client.get(PRODUCT_LIST_URL, {"ordering": "-stock"})
+
+        self.assertEqual(
+            [row["id"] for row in ascending.data["results"]],
+            [low.id, mid.id, high.id],
+        )
+        self.assertEqual(
+            [row["id"] for row in descending.data["results"]],
+            [high.id, mid.id, low.id],
+        )
+
+
+SHIPPING = {
+    "shipping_name": "Asha Rao",
+    "shipping_phone": "9999999999",
+    "shipping_address": "12 Market Road, Pune",
+}
+
+
+class StockConcurrencyTests(TransactionTestCase):
+    def setUp(self):
+        DeliveryFeeConfig.objects.create(
+            delivery_fee=Decimal("40.00"), free_delivery_above=Decimal("500.00")
+        )
+        self.category = Category.objects.create(name="Mugs", slug="mugs")
+        self.seller = User.objects.create_user(
+            username="seller", password="pw", is_seller=True
+        )
+        self.buyer = User.objects.create_user(username="buyer", password="pw")
+
+    def run_concurrently(self, tasks):
+        results = {}
+
+        def run(name, fn):
+            try:
+                results[name] = fn()
+            except OutOfStock:
+                results[name] = "out_of_stock"
+            except DatabaseError as error:  # a deadlock would surface here
+                results[name] = f"error:{type(error).__name__}"
+            finally:
+                connection.close()
+
+        threads = [threading.Thread(target=run, args=(name, fn)) for name, fn in tasks]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        return results
+
+    def test_zeroing_stock_while_buying_the_last_item_never_oversells(self):
+        product = Product.objects.create(
+            seller=self.seller,
+            category=self.category,
+            name="Mug",
+            price=Decimal("100.00"),
+            stock=1,
+        )
+
+        def buy():
+            place_order(buyer=self.buyer, items={product.id: 1}, shipping=SHIPPING)
+            return "ok"
+
+        def zero_stock():
+            set_product_stock(seller_id=self.seller.id, product_id=product.id, stock=0)
+            return "ok"
+
+        results = self.run_concurrently([("buy", buy), ("seller", zero_stock)])
+
+        product.refresh_from_db()
+        self.assertEqual(results["seller"], "ok")
+        self.assertIn(results["buy"], ("ok", "out_of_stock"))
+        self.assertEqual(product.stock, 0)
+        expected_orders = 1 if results["buy"] == "ok" else 0
+        self.assertEqual(Order.objects.count(), expected_orders)
+        self.assertEqual(OrderItem.objects.count(), expected_orders)
+
+    def test_seller_restock_and_buyer_purchase_do_not_lose_a_decrement(self):
+        product = Product.objects.create(
+            seller=self.seller,
+            category=self.category,
+            name="Mug",
+            price=Decimal("100.00"),
+            stock=10,
+        )
+
+        def buy():
+            place_order(buyer=self.buyer, items={product.id: 3}, shipping=SHIPPING)
+            return "ok"
+
+        def restock():
+            set_product_stock(seller_id=self.seller.id, product_id=product.id, stock=20)
+            return "ok"
+
+        results = self.run_concurrently([("buy", buy), ("seller", restock)])
+
+        product.refresh_from_db()
+        self.assertEqual(results, {"buy": "ok", "seller": "ok"})
+        self.assertIn(product.stock, (17, 20))
+        self.assertGreaterEqual(product.stock, 0)
+        self.assertEqual(Order.objects.count(), 1)
+        self.assertEqual(OrderItem.objects.get().quantity, 3)

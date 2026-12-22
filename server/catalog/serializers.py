@@ -1,8 +1,9 @@
 from rest_framework import serializers
 
-from .models import Category, Product
+from .models import LOW_STOCK_THRESHOLD, Category, Product
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
+MAX_STOCK = 2_147_483_647
 
 
 class CategorySerializer(serializers.ModelSerializer):
@@ -18,6 +19,7 @@ class ProductSerializer(serializers.ModelSerializer):
     category_slug = serializers.CharField(source="category.slug", read_only=True)
     seller_username = serializers.CharField(source="seller.username", read_only=True)
     image_url = serializers.SerializerMethodField()
+    is_low_stock = serializers.SerializerMethodField()
     image = serializers.ImageField(required=False, allow_null=True, write_only=True)
 
     class Meta:
@@ -28,6 +30,7 @@ class ProductSerializer(serializers.ModelSerializer):
             "description",
             "price",
             "stock",
+            "is_low_stock",
             "category",
             "category_name",
             "category_slug",
@@ -40,6 +43,7 @@ class ProductSerializer(serializers.ModelSerializer):
         )
         read_only_fields = (
             "id",
+            "is_low_stock",
             "category_name",
             "category_slug",
             "seller",
@@ -52,6 +56,9 @@ class ProductSerializer(serializers.ModelSerializer):
     def get_image_url(self, obj):
         return obj.image.url if obj.image else None
 
+    def get_is_low_stock(self, obj):
+        return obj.stock <= LOW_STOCK_THRESHOLD
+
     def validate_image(self, image):
         if image is None:
             # The column is not nullable, so an explicit null clears the name.
@@ -59,3 +66,13 @@ class ProductSerializer(serializers.ModelSerializer):
         if image.size > MAX_IMAGE_BYTES:
             raise serializers.ValidationError("Image must be 5 MB or smaller.")
         return image
+
+    def validate(self, attrs):
+        if self.instance is not None:
+            # Stock changes go through the locked stock action, never a generic edit.
+            attrs.pop("stock", None)
+        return attrs
+
+
+class StockUpdateSerializer(serializers.Serializer):
+    stock = serializers.IntegerField(min_value=0, max_value=MAX_STOCK)

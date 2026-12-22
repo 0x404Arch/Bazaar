@@ -34,3 +34,21 @@ class OrderTotalTooLarge(APIException):
     status_code = 400
     default_code = "order_total_too_large"
     default_detail = "Order total is too large."
+
+
+class DeliverySettingsMissing(APIException):
+    """Raised when checkout runs before any delivery fee has been configured."""
+
+    status_code = 503
+    default_code = "delivery_settings_missing"
+    default_detail = "Delivery settings are not configured."
+
+
+class InvalidStatusTransition(APIException):
+    """Raised when a seller skips a step or unwinds a finished status."""
+
+    status_code = 400
+    default_code = "invalid_status_transition"
+
+    def __init__(self, current, new):
+        self.detail = {"detail": f"Cannot change status from {current} to {new}."}

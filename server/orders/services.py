@@ -1,15 +1,49 @@
 from decimal import Decimal
 
 from django.db import transaction
+from django.http import Http404
 
 from catalog.models import Product
 
-from .exceptions import OrderTotalTooLarge, OutOfStock, UnknownProduct
-from .models import Order, OrderItem
+from .exceptions import (
+    DeliverySettingsMissing,
+    InvalidStatusTransition,
+    OrderTotalTooLarge,
+    OutOfStock,
+    UnknownProduct,
+)
+from .models import DeliveryFeeConfig, Order, OrderItem
 
-DELIVERY_FEE = Decimal("40.00")
-FREE_DELIVERY_FROM = Decimal("500.00")
 MAX_TOTAL = Decimal("99999999.99")
+
+STATUS_RANK = {
+    Order.Status.PENDING: 0,
+    Order.Status.CONFIRMED: 1,
+    Order.Status.SHIPPED: 2,
+    Order.Status.DELIVERED: 3,
+}
+
+ALLOWED_TRANSITIONS = {
+    Order.Status.PENDING: {Order.Status.CONFIRMED, Order.Status.CANCELLED},
+    Order.Status.CONFIRMED: {Order.Status.SHIPPED, Order.Status.CANCELLED},
+    Order.Status.SHIPPED: {Order.Status.DELIVERED},
+    Order.Status.DELIVERED: set(),
+    Order.Status.CANCELLED: set(),
+}
+
+
+def derive_status(items):
+    """Collapse item statuses into one order status.
+
+    All cancelled items mean the order is cancelled. Otherwise the least
+    advanced non-cancelled status wins, so the order is only shipped once every
+    item has shipped. Input may be model instances or status strings.
+    """
+    statuses = [getattr(item, "status", item) for item in items]
+    active = [status for status in statuses if status != Order.Status.CANCELLED]
+    if not active:
+        return Order.Status.CANCELLED if statuses else Order.Status.PENDING
+    return min(active, key=STATUS_RANK.__getitem__)
 
 
 @transaction.atomic
@@ -35,7 +69,17 @@ def place_order(*, buyer, items, shipping):
     subtotal = sum(
         (product.price * items[product.id] for product in products), Decimal("0.00")
     )
-    delivery_fee = Decimal("0.00") if subtotal >= FREE_DELIVERY_FROM else DELIVERY_FEE
+    # Delivery settings are append-only, so this plain read is stable for the
+    # rest of the transaction and the order can point at the exact row used.
+    config = DeliveryFeeConfig.current()
+    if config is None:
+        raise DeliverySettingsMissing()
+    delivery_fee = (
+        Decimal("0.00")
+        if config.free_delivery_above is not None
+        and subtotal >= config.free_delivery_above
+        else config.delivery_fee
+    )
     total = subtotal + delivery_fee
     if total > MAX_TOTAL:
         raise OrderTotalTooLarge()
@@ -44,6 +88,7 @@ def place_order(*, buyer, items, shipping):
         subtotal=subtotal,
         delivery_fee=delivery_fee,
         total=total,
+        delivery_fee_config=config,
         **shipping,
     )
 
@@ -54,9 +99,67 @@ def place_order(*, buyer, items, shipping):
         OrderItem.objects.create(
             order=order,
             product=product,
+            seller=product.seller,
             product_name=product.name,
             price=product.price,
             quantity=quantity,
+            status=Order.Status.PENDING,
         )
 
+    return order
+
+
+def _restore_stock(items):
+    """Add cancelled quantities back to the products, locked in id order."""
+    product_ids = [item.product_id for item in items if item.product_id is not None]
+    if not product_ids:
+        return
+    products = {
+        product.id: product
+        for product in Product.objects.select_for_update()
+        .filter(id__in=product_ids)
+        .order_by("id")
+    }
+    for item in items:
+        product = products.get(item.product_id)
+        if product is None:
+            continue
+        product.stock += item.quantity
+        product.save(update_fields=["stock"])
+
+
+@transaction.atomic
+def update_seller_order_status(*, seller, order_id, new_status):
+    """Advance or cancel one seller's items in an order.
+
+    Locks the order, then the seller's items, then products (same order as
+    checkout for products). Another seller's id is a 404.
+    """
+    order = Order.objects.select_for_update().filter(pk=order_id).first()
+    if order is None:
+        raise Http404
+    items = list(order.items.select_for_update().filter(seller=seller).order_by("id"))
+    if not items:
+        raise Http404
+
+    current = derive_status(items)
+    if new_status == current:
+        return order
+    if new_status not in ALLOWED_TRANSITIONS[current]:
+        raise InvalidStatusTransition(current, new_status)
+
+    newly_cancelled = []
+    for item in items:
+        if (
+            new_status == Order.Status.CANCELLED
+            and item.status != Order.Status.CANCELLED
+        ):
+            newly_cancelled.append(item)
+        item.status = new_status
+        item.save(update_fields=["status"])
+    if newly_cancelled:
+        _restore_stock(newly_cancelled)
+
+    order.status = derive_status(list(order.items.all()))
+    order.save(update_fields=["status", "updated_at"])
     return order

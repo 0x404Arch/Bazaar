@@ -5,11 +5,17 @@ from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
 
 from accounts.permissions import IsSeller, IsSellerOrReadOnly
 
-from .models import Category, Product
-from .serializers import CategorySerializer, ProductSerializer
+from .models import LOW_STOCK_THRESHOLD, Category, Product
+from .serializers import (
+    CategorySerializer,
+    ProductSerializer,
+    StockUpdateSerializer,
+)
+from .services import set_product_stock
 
 
 class CategoryViewSet(viewsets.ReadOnlyModelViewSet):
@@ -23,13 +29,13 @@ class ProductViewSet(viewsets.ModelViewSet):
     permission_classes = (IsSellerOrReadOnly,)
     filter_backends = (SearchFilter, OrderingFilter)
     search_fields = ("name", "description")
-    ordering_fields = ("price", "name", "created_at")
+    ordering_fields = ("price", "name", "created_at", "stock")
 
     def get_queryset(self):
         queryset = Product.objects.select_related("seller", "category")
         if self.action == "mine":
-            return queryset.filter(seller=self.request.user)
-        if self.action == "list":
+            queryset = queryset.filter(seller=self.request.user)
+        if self.action in ("list", "mine"):
             queryset = self.apply_list_filters(queryset)
         return queryset
 
@@ -52,6 +58,9 @@ class ProductViewSet(viewsets.ModelViewSet):
 
         if params.get("in_stock", "").lower() in ("true", "1"):
             queryset = queryset.filter(stock__gt=0)
+
+        if params.get("low_stock", "").lower() in ("true", "1"):
+            queryset = queryset.filter(stock__lte=LOW_STOCK_THRESHOLD)
 
         seller = params.get("seller", "").strip()
         if seller:
@@ -76,3 +85,14 @@ class ProductViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=["get"], permission_classes=[IsSeller])
     def mine(self, request):
         return self.list(request)
+
+    @action(detail=True, methods=["post"], permission_classes=[IsSeller])
+    def stock(self, request, pk=None):
+        serializer = StockUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        product = set_product_stock(
+            seller_id=request.user.id,
+            product_id=pk,
+            stock=serializer.validated_data["stock"],
+        )
+        return Response(ProductSerializer(product).data)

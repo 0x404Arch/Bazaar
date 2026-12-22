@@ -1,0 +1,194 @@
+{% extends "admin/change_list.html" %}
+
+{% block title %}Settings{% endblock %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <style>
+    .settings-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+    }
+    .settings-refresh {
+      padding: 8px 16px;
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      color: var(--body-fg);
+      text-decoration: none;
+      font-size: 13px;
+      background: var(--body-bg);
+    }
+    .settings-refresh:hover { color: var(--link-hover-color); }
+    .settings-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 1024px) {
+      .settings-grid { grid-template-columns: 1fr; }
+    }
+    .settings-card {
+      background: var(--body-bg);
+      border: 1px solid var(--hairline-color);
+      border-radius: 12px;
+      padding: 24px;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    }
+    .settings-card h2 {
+      margin: 0 0 12px;
+      font-size: 12px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--body-quiet-color);
+      font-weight: 600;
+    }
+    .settings-intro { margin: 0 0 12px; color: var(--body-medium-color); }
+    .settings-current { margin: 0 0 20px; color: var(--body-medium-color); }
+    .settings-current strong { color: var(--body-loud-color); }
+    .settings-field { margin-bottom: 18px; }
+    .settings-field label {
+      display: block;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+    .settings-field input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 10px 12px;
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      background: var(--body-bg);
+      color: var(--body-fg);
+      font-size: 14px;
+    }
+    .settings-help {
+      margin: 6px 0 0;
+      font-size: 12px;
+      color: var(--body-quiet-color);
+    }
+    .settings-submit {
+      padding: 10px 18px;
+      border: 0;
+      border-radius: 8px;
+      background: #2563eb;
+      color: #fff;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .settings-submit:hover { background: #1d4ed8; }
+    .settings-history { width: 100%; border-collapse: collapse; }
+    .settings-history th {
+      padding: 10px 12px;
+      text-align: left;
+      font-size: 12px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--body-quiet-color);
+      background: var(--darkened-bg);
+      font-weight: 600;
+    }
+    .settings-history th:first-child { border-radius: 8px 0 0 8px; }
+    .settings-history th:last-child { border-radius: 0 8px 8px 0; }
+    .settings-history td {
+      padding: 14px 12px;
+      border-bottom: 1px solid var(--hairline-color);
+      color: var(--body-medium-color);
+    }
+    .settings-history tr:last-child td { border-bottom: 0; }
+  </style>
+{% endblock %}
+
+{% block content_title %}
+  <div class="settings-header">
+    <h1>Settings</h1>
+    <a class="settings-refresh" href="{{ request.path }}">Refresh</a>
+  </div>
+{% endblock %}
+
+{% block content %}
+  <div id="content-main" class="settings-page">
+    <div class="settings-grid">
+      <section class="settings-card">
+        <h2>Global delivery fee</h2>
+        <p class="settings-intro">Applied to every checkout. Stored in rupees.</p>
+        {% if current %}
+          <p class="settings-current">
+            Current fee: <strong>₹{{ current.delivery_fee|floatformat:2 }}</strong>
+            {% if current.free_delivery_above is not None %}
+              · free delivery above ₹{{ current.free_delivery_above|floatformat:2 }}
+            {% else %}
+              · no free-delivery threshold
+            {% endif %}
+            · set {{ current_age }}
+          </p>
+        {% else %}
+          <p class="settings-current">No delivery fee has been set yet.</p>
+        {% endif %}
+
+        {% if can_update %}
+          <form method="post" novalidate>
+            {% csrf_token %}
+            {{ form.non_field_errors }}
+            <div class="settings-field">
+              {{ form.delivery_fee.label_tag }}
+              {{ form.delivery_fee }}
+              {{ form.delivery_fee.errors }}
+              <p class="settings-help">{{ form.delivery_fee.help_text }}</p>
+            </div>
+            <div class="settings-field">
+              {{ form.free_delivery_above.label_tag }}
+              {{ form.free_delivery_above }}
+              {{ form.free_delivery_above.errors }}
+              <p class="settings-help">{{ form.free_delivery_above.help_text }}</p>
+            </div>
+            <button type="submit" class="settings-submit">
+              Update delivery settings
+            </button>
+          </form>
+        {% else %}
+          <p class="settings-help">
+            You do not have permission to change these settings.
+          </p>
+        {% endif %}
+      </section>
+
+      <section class="settings-card">
+        <h2>History</h2>
+        <table class="settings-history">
+          <thead>
+            <tr>
+              <th>Amount</th>
+              <th>Free above</th>
+              <th>Set at</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for config in history %}
+              <tr>
+                <td><strong>₹{{ config.delivery_fee|floatformat:2 }}</strong></td>
+                <td>
+                  {% if config.free_delivery_above is not None %}
+                    ₹{{ config.free_delivery_above|floatformat:2 }}
+                  {% else %}
+                    &mdash;
+                  {% endif %}
+                </td>
+                <td>{{ config.created_at|date:"d M Y, h:i a" }}</td>
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="3">No changes yet.</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </section>
+    </div>
+  </div>
+{% endblock %}
