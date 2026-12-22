@@ -1,0 +1,219 @@
+{% extends "admin/base.html" %}
+{% load i18n %}
+
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ site_title|default:_('Bazaar admin') }}{% endblock %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <style>
+    /* Bazaar admin theme. dark_mode.css loads before this block, so overrides on
+       html[data-theme=...] win by source order for light, dark and auto modes. */
+    html[data-theme="light"],
+    html[data-theme="auto"],
+    :root {
+      --primary: #c2410c;
+      --secondary: #c2410c;
+      --accent: #fb923c;
+      --primary-fg: #ffffff;
+
+      --body-fg: #292524;
+      --body-bg: #ffffff;
+      --body-quiet-color: #78716c;
+      --body-medium-color: #44403c;
+      --body-loud-color: #0c0a09;
+
+      --header-color: #e7e5e4;
+      --header-branding-color: #fb923c;
+      --header-bg: #1c1917;
+      --header-link-color: #fafaf9;
+
+      --breadcrumbs-fg: #d6d3d1;
+      --breadcrumbs-link-fg: #ffffff;
+      --breadcrumbs-bg: #292524;
+
+      --link-fg: #c2410c;
+      --link-hover-color: #9a3412;
+      --link-selected-fg: #ea580c;
+
+      --hairline-color: #e7e5e4;
+      --border-color: #d6d3d1;
+
+      --error-fg: #b91c1c;
+
+      --message-success-bg: #dcfce7;
+      --message-warning-bg: #ffedd5;
+      --message-error-bg: #fee2e2;
+
+      --darkened-bg: #fafaf9;
+      --selected-bg: #ffedd5;
+      --selected-row: #fff7ed;
+
+      --button-fg: #ffffff;
+      --button-bg: #c2410c;
+      --button-hover-bg: #9a3412;
+      --default-button-bg: #c2410c;
+      --default-button-hover-bg: #9a3412;
+      --close-button-bg: #57534e;
+      --close-button-hover-bg: #292524;
+      --delete-button-bg: #b91c1c;
+      --delete-button-hover-bg: #991b1b;
+
+      --object-tools-fg: #ffffff;
+      --object-tools-bg: #c2410c;
+      --object-tools-hover-bg: #9a3412;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      html[data-theme="auto"],
+      :root {
+        --primary: #c2410c;
+        --secondary: #c2410c;
+        --accent: #fdba74;
+        --primary-fg: #ffffff;
+
+        --body-fg: #f5f5f4;
+        --body-bg: #0c0a09;
+        --body-quiet-color: #a8a29e;
+        --body-medium-color: #d6d3d1;
+        --body-loud-color: #ffffff;
+
+        --header-color: #e7e5e4;
+        --header-branding-color: #fdba74;
+        --header-bg: #1c1917;
+        --header-link-color: #fafaf9;
+
+        --breadcrumbs-fg: #d6d3d1;
+        --breadcrumbs-link-fg: #ffffff;
+        --breadcrumbs-bg: #1c1917;
+
+        --link-fg: #fb923c;
+        --link-hover-color: #fdba74;
+        --link-selected-fg: #f97316;
+
+        --hairline-color: #292524;
+        --border-color: #44403c;
+
+        --error-fg: #f87171;
+
+        --message-success-bg: #14532d;
+        --message-warning-bg: #78350f;
+        --message-error-bg: #7f1d1d;
+
+        --darkened-bg: #1c1917;
+        --selected-bg: #292524;
+        --selected-row: #431407;
+
+        --button-fg: #1c1917;
+        --button-bg: #f97316;
+        --button-hover-bg: #fb923c;
+        --default-button-bg: #f97316;
+        --default-button-hover-bg: #fb923c;
+        --close-button-bg: #57534e;
+        --close-button-hover-bg: #78716c;
+        --delete-button-bg: #dc2626;
+        --delete-button-hover-bg: #b91c1c;
+
+        --object-tools-fg: #1c1917;
+        --object-tools-bg: #f97316;
+        --object-tools-hover-bg: #fb923c;
+      }
+    }
+
+    html[data-theme="dark"] {
+      --primary: #c2410c;
+      --secondary: #c2410c;
+      --accent: #fdba74;
+      --primary-fg: #ffffff;
+
+      --body-fg: #f5f5f4;
+      --body-bg: #0c0a09;
+      --body-quiet-color: #a8a29e;
+      --body-medium-color: #d6d3d1;
+      --body-loud-color: #ffffff;
+
+      --header-color: #e7e5e4;
+      --header-branding-color: #fdba74;
+      --header-bg: #1c1917;
+      --header-link-color: #fafaf9;
+
+      --breadcrumbs-fg: #d6d3d1;
+      --breadcrumbs-link-fg: #ffffff;
+      --breadcrumbs-bg: #1c1917;
+
+      --link-fg: #fb923c;
+      --link-hover-color: #fdba74;
+      --link-selected-fg: #f97316;
+
+      --hairline-color: #292524;
+      --border-color: #44403c;
+
+      --error-fg: #f87171;
+
+      --message-success-bg: #14532d;
+      --message-warning-bg: #78350f;
+      --message-error-bg: #7f1d1d;
+
+      --darkened-bg: #1c1917;
+      --selected-bg: #292524;
+      --selected-row: #431407;
+
+      --button-fg: #1c1917;
+      --button-bg: #f97316;
+      --button-hover-bg: #fb923c;
+      --default-button-bg: #f97316;
+      --default-button-hover-bg: #fb923c;
+      --close-button-bg: #57534e;
+      --close-button-hover-bg: #78716c;
+      --delete-button-bg: #dc2626;
+      --delete-button-hover-bg: #b91c1c;
+
+      --object-tools-fg: #1c1917;
+      --object-tools-bg: #f97316;
+      --object-tools-hover-bg: #fb923c;
+    }
+
+    /* Brand header */
+    #header {
+      border-top: 4px solid var(--primary);
+    }
+    #site-name {
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+    #site-name a:link,
+    #site-name a:visited {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .bazaar-mark {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--primary);
+      color: #ffffff;
+      font-size: 1rem;
+      font-weight: 700;
+      line-height: 1;
+    }
+    .login #container {
+      border-radius: 12px;
+      box-shadow: 0 10px 30px rgba(28, 25, 23, 0.08);
+    }
+  </style>
+{% endblock %}
+
+{% block branding %}
+  <div id="site-name">
+    <a href="{% url 'admin:index' %}">
+      <span class="bazaar-mark" aria-hidden="true">B</span>
+      <span>{{ site_header|default:_('Bazaar Admin') }}</span>
+    </a>
+  </div>
+  {% if user.is_anonymous %}
+    {% include "admin/color_theme_toggle.html" %}
+  {% endif %}
+{% endblock %}

@@ -66,6 +66,27 @@ class AdminTests(TestCase):
         user.refresh_from_db()
         self.assertTrue(user.is_seller)
 
+    def test_admin_branding_suits_bazaar(self):
+        admin_user = User.objects.create_superuser(
+            username="admin", email="admin@example.com", password="S3curePass!"
+        )
+        self.client.force_login(admin_user)
+
+        response = self.client.get(reverse("admin:index"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Bazaar Admin")
+        self.assertContains(response, "Marketplace overview")
+        self.assertContains(response, 'class="bazaar-mark"')
+        self.assertContains(response, "--primary: #c2410c")
+
+    def test_admin_login_page_keeps_brand_and_theme_toggle(self):
+        response = self.client.get(reverse("admin:login"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Bazaar Admin")
+        self.assertContains(response, "theme-toggle")
+
 
 class RegisterTests(APITestCase):
     def test_register_creates_user_and_sets_cookies(self):
