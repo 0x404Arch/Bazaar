@@ -41,11 +41,39 @@ class AdminTests(TestCase):
     def test_is_seller_is_editable_in_admin(self):
         model_admin = admin.site._registry[User]
         self.assertIn("is_seller", model_admin.list_display)
-        self.assertIn("is_seller", model_admin.list_filter)
+        self.assertEqual(model_admin.list_filter, ())
+        self.assertTrue(model_admin.search_fields)
         fieldset_fields = [
             field for _, options in model_admin.fieldsets for field in options["fields"]
         ]
         self.assertIn("is_seller", fieldset_fields)
+
+    def test_user_changelist_search_and_actions(self):
+        admin_user = User.objects.create_superuser(
+            username="admin", email="admin@example.com", password="pw"
+        )
+        user = User.objects.create_user(
+            username="stark", email="stark@example.com", password="pw"
+        )
+        User.objects.create_user(
+            username="buyer", email="buyer@example.com", password="pw"
+        )
+        self.client.force_login(admin_user)
+        url = reverse("admin:accounts_user_changelist")
+
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'name="q"')
+        self.assertContains(response, "Total Users: 3")
+        self.assertContains(response, 'aria-label="Edit user"')
+        self.assertContains(response, 'aria-label="Delete user"')
+        self.assertNotContains(response, 'id="changelist-filter"')
+        self.assertNotContains(response, 'name="action"')
+        self.assertIsNone(admin.site._registry[User].list_display_links)
+
+        search = self.client.get(url, {"q": "stark"})
+        self.assertEqual(list(search.context["cl"].result_list), [user])
 
     def test_admin_can_flip_is_seller_through_change_form(self):
         admin_user = User.objects.create_superuser(

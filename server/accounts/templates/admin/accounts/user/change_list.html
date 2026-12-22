@@ -1,0 +1,223 @@
+{% extends "admin/change_list.html" %}
+{% load i18n %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <style>
+    .users-changelist #changelist {
+      overflow: hidden;
+      border: 1px solid var(--dashboard-line);
+      border-radius: 12px;
+      background: var(--dashboard-card);
+      box-shadow: 0 2px 8px rgba(28, 25, 23, 0.06);
+    }
+    .users-changelist .object-tools {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      float: none;
+      margin: 0 0 16px;
+      padding: 0;
+    }
+    .users-changelist .object-tools li {
+      display: flex;
+      align-items: center;
+      height: auto;
+      margin: 0;
+    }
+    .users-changelist .user-search-form {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .users-changelist .user-search-form input {
+      width: 320px;
+      max-width: 40vw;
+      height: 44px;
+      box-sizing: border-box;
+      padding: 8px 12px;
+      border: 1px solid var(--border-color);
+      border-radius: 7px;
+      background: var(--dashboard-card);
+      color: var(--dashboard-text);
+      font: inherit;
+      font-size: 13px;
+    }
+    .users-changelist .user-search-form button {
+      height: 44px;
+      box-sizing: border-box;
+      padding: 8px 14px;
+      border: 0;
+      border-radius: 7px;
+      background: var(--button-bg);
+      color: var(--button-fg);
+      font: inherit;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .users-changelist .user-search-form button:hover {
+      background: var(--button-hover-bg);
+    }
+    .users-changelist .object-tools a.addlink {
+      display: inline-flex;
+      min-width: 148px;
+      height: 44px;
+      box-sizing: border-box;
+      align-items: center;
+      padding: 10px 42px 10px 16px;
+      border-radius: 7px;
+      background-position: right 14px center;
+      background-size: 15px 15px;
+      float: none;
+      font-size: 13px;
+      line-height: 20px;
+    }
+    .users-changelist #changelist-form {
+      padding: 0;
+    }
+    .users-changelist .results {
+      overflow-x: auto;
+      background: var(--dashboard-card);
+    }
+    .users-changelist .results table {
+      width: 100%;
+      min-width: 840px;
+      border-collapse: separate;
+      border-spacing: 0;
+    }
+    .users-changelist #changelist table#result_list th,
+    .users-changelist #changelist table#result_list td {
+      text-align: center;
+    }
+    .users-changelist .user-result-count {
+      padding: 14px 14px 10px;
+      color: var(--dashboard-muted);
+      font-size: 13px;
+      text-align: right;
+    }
+    .users-changelist .results thead th {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--dashboard-line);
+      background: var(--darkened-bg);
+      color: var(--dashboard-muted);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+    .users-changelist .results tbody td {
+      padding: 13px 14px;
+      border-bottom: 1px solid var(--dashboard-line);
+      color: var(--dashboard-text);
+      vertical-align: middle;
+    }
+    .users-changelist .results tbody tr:last-child td {
+      border-bottom: 0;
+    }
+    .users-changelist .results tbody tr:hover td {
+      background: var(--selected-row);
+    }
+    .users-changelist .results .column-user_actions {
+      width: 100px;
+      white-space: nowrap;
+    }
+    .users-changelist .user-action-group {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: nowrap;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .users-changelist .results tbody td .user-action {
+      display: inline-flex !important;
+      width: 32px;
+      height: 32px;
+      flex: 0 0 32px;
+      align-items: center;
+      box-sizing: border-box;
+      border: 1px solid currentColor;
+      border-radius: 7px;
+      background: var(--dashboard-card);
+      float: none;
+      justify-content: center;
+      padding: 0;
+    }
+    .users-changelist .user-action svg {
+      width: 16px;
+      height: 16px;
+    }
+    .users-changelist .user-action-edit {
+      color: #15803d;
+    }
+    .users-changelist .user-action-delete {
+      color: #b91c1c;
+    }
+    .users-changelist .user-action:hover {
+      background: var(--darkened-bg);
+    }
+    .users-changelist .user-action:focus-visible,
+    .users-changelist .user-search-form input:focus-visible,
+    .users-changelist .user-search-form button:focus-visible {
+      outline: 2px solid var(--link-selected-fg);
+      outline-offset: 2px;
+    }
+    .users-changelist #changelist .paginator {
+      min-height: 0;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      font-size: 0;
+      line-height: 0;
+    }
+    .users-changelist #changelist .paginator a {
+      display: inline-block;
+      font-size: 13px;
+      line-height: 22px;
+    }
+    .users-changelist #changelist .paginator .this-page {
+      font-size: 13px;
+    }
+    @media (max-width: 640px) {
+      .users-changelist .object-tools {
+        align-items: stretch;
+        flex-direction: column;
+      }
+      .users-changelist .object-tools li,
+      .users-changelist .user-search-form,
+      .users-changelist .user-search-form input {
+        width: 100%;
+        max-width: none;
+      }
+    }
+  </style>
+{% endblock %}
+
+{% block content_title %}{% endblock %}
+
+{% block content %}
+  <div class="users-changelist">
+    {{ block.super }}
+  </div>
+{% endblock %}
+
+{% block search %}{% endblock %}
+
+{% block result_list %}
+  <div class="user-result-count">
+    {% translate "Total Users:" %} {{ cl.result_count }}
+  </div>
+  {{ block.super }}
+{% endblock %}
+
+{% block object-tools-items %}
+  <li class="user-search-tool">
+    <form method="get" class="user-search-form">
+      <label for="user-search" class="visually-hidden">{% translate "Search users" %}</label>
+      <input id="user-search" type="search" name="q" value="{{ request.GET.q }}" placeholder="{% translate 'Search username, name, or email' %}">
+      <button type="submit">{% translate "Search" %}</button>
+    </form>
+  </li>
+  {{ block.super }}
+{% endblock %}
