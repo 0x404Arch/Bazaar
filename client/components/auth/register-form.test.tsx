@@ -67,7 +67,9 @@ describe("RegisterForm", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
 
-    expect(await screen.findByText("Username is required.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Username is required."),
+    ).toBeInTheDocument();
     expect(screen.getByText("Email is required.")).toBeInTheDocument();
     expect(screen.getByText("Password is required.")).toBeInTheDocument();
     expect(
@@ -96,7 +98,8 @@ describe("RegisterForm", () => {
   it("maps DRF field errors onto the matching inputs", async () => {
     mockFetch((url) => {
       if (url === "/api/auth/me") return jsonResponse({ detail: "no" }, 401);
-      if (url === "/api/auth/refresh") return jsonResponse({ detail: "no" }, 401);
+      if (url === "/api/auth/refresh")
+        return jsonResponse({ detail: "no" }, 401);
       if (url === "/api/auth/register") {
         return jsonResponse(
           {
@@ -130,7 +133,8 @@ describe("RegisterForm", () => {
   it("registers, seeds the me cache and redirects home", async () => {
     const fetchMock = mockFetch((url) => {
       if (url === "/api/auth/me") return jsonResponse({ detail: "no" }, 401);
-      if (url === "/api/auth/refresh") return jsonResponse({ detail: "no" }, 401);
+      if (url === "/api/auth/refresh")
+        return jsonResponse({ detail: "no" }, 401);
       if (url === "/api/auth/register") return jsonResponse(alice, 201);
       return undefined;
     });

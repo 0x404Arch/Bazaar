@@ -1,6 +1,5 @@
-// Thin fetch wrapper for the Django API. Requests go to same-origin /api/... and
-// are forwarded to Django by the Next.js rewrite in next.config.ts. Auth tokens
-// live only in httpOnly cookies, so nothing here touches storage or headers.
+// // Same-origin API fetch wrapper; Next.js forwards requests to Django, with auth handled via httpOnly cookies.
+// Auth tokens live only in httpOnly cookies, so nothing here touches storage or headers.
 
 const AUTH_PATHS = new Set([
   "/api/auth/login",
@@ -83,8 +82,7 @@ export function refreshSession(): Promise<boolean> {
 }
 
 /**
- * Marks the start of a logout. An apiFetch that was refreshing its token while
- * this happened must not retry, or it would resurrect the logged-out session.
+ * Prevents token refresh requests from retrying after logout starts.
  */
 export function beginLogout(): void {
   logoutEpoch += 1;
@@ -99,7 +97,9 @@ export async function apiFetch<T = unknown>(
   init: RequestInit = {},
 ): Promise<T> {
   if (!path.startsWith("/api/")) {
-    throw new Error(`apiFetch expects a same-origin /api path, received ${path}`);
+    throw new Error(
+      `apiFetch expects a same-origin /api path, received ${path}`,
+    );
   }
 
   const epoch = logoutEpoch;

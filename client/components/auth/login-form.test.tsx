@@ -64,17 +64,20 @@ describe("LoginForm", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
-    expect(await screen.findByText("Username is required.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Username is required."),
+    ).toBeInTheDocument();
     expect(screen.getByText("Password is required.")).toBeInTheDocument();
-    expect(fetchMock.mock.calls.some(([url]) => url === "/api/auth/login")).toBe(
-      false,
-    );
+    expect(
+      fetchMock.mock.calls.some(([url]) => url === "/api/auth/login"),
+    ).toBe(false);
   });
 
   it("shows the server error from a failed login", async () => {
     mockFetch((url) => {
       if (url === "/api/auth/me") return jsonResponse({ detail: "no" }, 401);
-      if (url === "/api/auth/refresh") return jsonResponse({ detail: "no" }, 401);
+      if (url === "/api/auth/refresh")
+        return jsonResponse({ detail: "no" }, 401);
       if (url === "/api/auth/login") {
         return jsonResponse({ detail: "Invalid username or password." }, 401);
       }
@@ -94,7 +97,8 @@ describe("LoginForm", () => {
   it("logs in, seeds the me cache and redirects home", async () => {
     const fetchMock = mockFetch((url) => {
       if (url === "/api/auth/me") return jsonResponse({ detail: "no" }, 401);
-      if (url === "/api/auth/refresh") return jsonResponse({ detail: "no" }, 401);
+      if (url === "/api/auth/refresh")
+        return jsonResponse({ detail: "no" }, 401);
       if (url === "/api/auth/login") return jsonResponse(alice);
       return undefined;
     });
@@ -122,7 +126,8 @@ describe("LoginForm", () => {
     });
     const fetchMock = mockFetch((url) => {
       if (url === "/api/auth/me") return jsonResponse({ detail: "no" }, 401);
-      if (url === "/api/auth/refresh") return jsonResponse({ detail: "no" }, 401);
+      if (url === "/api/auth/refresh")
+        return jsonResponse({ detail: "no" }, 401);
       if (url === "/api/auth/login") return gate;
       return undefined;
     });
