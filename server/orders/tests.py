@@ -1846,8 +1846,72 @@ class OrderItemBackfillMigrationTests(TransactionTestCase):
 
 
 class OrderAdminTests(TestCase):
+    def setUp(self):
+        self.admin_user = User.objects.create_superuser(username="admin", password="pw")
+        self.buyer = User.objects.create_user(username="buyer", password="pw")
+        self.client.force_login(self.admin_user)
+
+    def make_order(self, status):
+        return Order.objects.create(
+            buyer=self.buyer,
+            status=status,
+            subtotal=Decimal("100.00"),
+            delivery_fee=Decimal("40.00"),
+            total=Decimal("140.00"),
+            **SHIPPING,
+        )
+
     def test_order_item_inline_status_and_seller_are_readonly(self):
         inline = OrderItemInline(Order, admin.site)
 
         self.assertIn("seller", inline.readonly_fields)
         self.assertIn("status", inline.readonly_fields)
+
+    def test_order_changelist_actions_filter_and_status_query(self):
+        pending = self.make_order(Order.Status.PENDING)
+        self.make_order(Order.Status.DELIVERED)
+        url = reverse("admin:orders_order_changelist")
+
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "<h1>Select order to change</h1>")
+        self.assertContains(response, 'name="status__exact"')
+        self.assertContains(response, "All statuses")
+        self.assertContains(response, 'class="order-result-count"')
+        self.assertContains(response, "Total Orders: 2")
+        self.assertContains(response, 'class="order-action-group"')
+        self.assertContains(response, 'aria-label="Edit order"')
+        self.assertContains(response, 'aria-label="Delete order"')
+        self.assertNotContains(response, 'name="action"')
+        self.assertIsNone(admin.site._registry[Order].list_display_links)
+        content = response.content.decode()
+        self.assertLess(
+            content.index('class="order-result-count"'),
+            content.index('<table id="result_list">'),
+        )
+        self.assertEqual(
+            list(
+                self.client.get(url, {"status__exact": Order.Status.PENDING})
+                .context["cl"]
+                .result_list
+            ),
+            [pending],
+        )
+
+    def test_view_only_user_does_not_see_order_action_buttons(self):
+        self.make_order(Order.Status.PENDING)
+        viewer = User.objects.create_user(
+            username="viewer", password="pw", is_staff=True
+        )
+        view_permission = Permission.objects.get(
+            content_type__app_label="orders", codename="view_order"
+        )
+        viewer.user_permissions.add(view_permission)
+        self.client.force_login(viewer)
+
+        response = self.client.get(reverse("admin:orders_order_changelist"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'aria-label="Edit order"')
+        self.assertNotContains(response, 'aria-label="Delete order"')

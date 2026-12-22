@@ -1,0 +1,191 @@
+{% extends "admin/change_list.html" %}
+{% load i18n %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <style>
+    .orders-changelist #changelist {
+      overflow: hidden;
+      border: 1px solid var(--dashboard-line);
+      border-radius: 12px;
+      background: var(--dashboard-card);
+      box-shadow: 0 2px 8px rgba(28, 25, 23, 0.06);
+    }
+    .orders-changelist .object-tools {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+      float: none;
+      margin: 0 0 16px;
+      padding: 0;
+    }
+    .orders-changelist .object-tools li {
+      display: flex;
+      align-items: center;
+      height: auto;
+      margin: 0;
+    }
+    .orders-changelist .order-status-filter select {
+      box-sizing: border-box;
+      height: 44px;
+      padding: 6px 30px 6px 10px;
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      background-color: var(--dashboard-card);
+      color: var(--dashboard-text);
+      font: inherit;
+      font-size: 13px;
+    }
+    .orders-changelist .object-tools a.addlink {
+      display: inline-flex;
+      min-width: 148px;
+      height: 44px;
+      box-sizing: border-box;
+      align-items: center;
+      padding: 10px 42px 10px 16px;
+      border-radius: 7px;
+      background-position: right 14px center;
+      background-size: 15px 15px;
+      float: none;
+      font-size: 13px;
+      line-height: 20px;
+    }
+    .orders-changelist #changelist-form {
+      padding: 0;
+    }
+    .orders-changelist .results {
+      overflow-x: auto;
+      background: var(--dashboard-card);
+    }
+    .orders-changelist .results table {
+      width: 100%;
+      min-width: 760px;
+      border-collapse: separate;
+      border-spacing: 0;
+    }
+    .orders-changelist #changelist table#result_list th,
+    .orders-changelist #changelist table#result_list td {
+      text-align: center;
+    }
+    .orders-changelist .order-result-count {
+      padding: 14px 14px 10px;
+      color: var(--dashboard-muted);
+      font-size: 13px;
+      text-align: right;
+    }
+    .orders-changelist .results thead th {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--dashboard-line);
+      background: var(--darkened-bg);
+      color: var(--dashboard-muted);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+    .orders-changelist .results tbody td {
+      padding: 13px 14px;
+      border-bottom: 1px solid var(--dashboard-line);
+      color: var(--dashboard-text);
+      vertical-align: middle;
+    }
+    .orders-changelist .results tbody tr:last-child td {
+      border-bottom: 0;
+    }
+    .orders-changelist .results tbody tr:hover td {
+      background: var(--selected-row);
+    }
+    .orders-changelist .results .column-order_actions {
+      width: 100px;
+      white-space: nowrap;
+    }
+    .orders-changelist .order-action-group {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: nowrap;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .orders-changelist .results tbody td .order-action {
+      display: inline-flex !important;
+      width: 32px;
+      height: 32px;
+      flex: 0 0 32px;
+      align-items: center;
+      place-items: center;
+      box-sizing: border-box;
+      border: 1px solid currentColor;
+      border-radius: 7px;
+      background: var(--dashboard-card);
+      float: none;
+      justify-content: center;
+      padding: 0;
+    }
+    .orders-changelist .order-action svg {
+      width: 16px;
+      height: 16px;
+    }
+    .orders-changelist .order-action-edit {
+      color: #15803d;
+    }
+    .orders-changelist .order-action-delete {
+      color: #b91c1c;
+    }
+    .orders-changelist .order-action:hover {
+      background: var(--darkened-bg);
+    }
+    .orders-changelist .order-action:focus-visible,
+    .orders-changelist .order-status-filter select:focus-visible {
+      outline: 2px solid var(--link-selected-fg);
+      outline-offset: 2px;
+    }
+    .orders-changelist #changelist .paginator {
+      min-height: 0;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      font-size: 0;
+      line-height: 0;
+    }
+    .orders-changelist #changelist .paginator a {
+      display: inline-block;
+      font-size: 13px;
+      line-height: 22px;
+    }
+    .orders-changelist #changelist .paginator .this-page {
+      font-size: 13px;
+    }
+  </style>
+{% endblock %}
+
+{% block content_title %}{% endblock %}
+
+{% block content %}
+  <div class="orders-changelist">
+    {{ block.super }}
+  </div>
+{% endblock %}
+
+{% block result_list %}
+  <div class="order-result-count">
+    {% translate "Total Orders:" %} {{ cl.result_count }}
+  </div>
+  {{ block.super }}
+{% endblock %}
+
+{% block object-tools-items %}
+  <li class="order-filter-tool">
+    <form method="get" class="order-status-filter">
+      <label for="order-status-filter" class="visually-hidden">{% translate "Filter orders by status" %}</label>
+      <select name="status__exact" id="order-status-filter" onchange="this.form.submit()">
+        <option value="">{% translate "All statuses" %}</option>
+        {% for value, label in order_status_choices %}
+          <option value="{{ value }}"{% if request.GET.status__exact == value %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </form>
+  </li>
+  {{ block.super }}
+{% endblock %}

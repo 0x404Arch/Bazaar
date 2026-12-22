@@ -4,7 +4,9 @@ from django import forms
 from django.contrib import admin
 from django.core.exceptions import PermissionDenied
 from django.http import HttpResponseRedirect
+from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import format_html, format_html_join
 
 from .models import DeliveryFeeConfig, Order, OrderItem
 
@@ -52,11 +54,60 @@ class OrderItemInline(admin.TabularInline):
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
     list_display = ("id", "buyer", "status", "total", "created_at")
-    list_filter = ("status",)
+    list_display_links = None
     list_select_related = ("buyer",)
     inlines = (OrderItemInline,)
+    actions = None
+    change_list_template = "admin/orders/order/change_list.html"
     # Which settings row priced the order, for auditing a delivery charge.
     readonly_fields = ("delivery_fee_config",)
+
+    def get_list_display(self, request):
+        @admin.display(description="Actions")
+        def order_actions(order):
+            links = []
+            if self.has_change_permission(request, order):
+                links.append(
+                    format_html(
+                        '<a class="order-action order-action-edit" href="{}" '
+                        'title="Edit order" aria-label="Edit order">'
+                        '<svg viewBox="0 0 20 20" aria-hidden="true" '
+                        'fill="none" stroke="currentColor" stroke-width="1.8" '
+                        'stroke-linecap="round" stroke-linejoin="round">'
+                        '<path d="M3 14.5 14.5 3a2.1 2.1 0 0 1 3 3L6 17.5 2 18z'
+                        'M11.5 6 14 8.5"/>'
+                        "</svg></a>",
+                        reverse("admin:orders_order_change", args=(order.pk,)),
+                    )
+                )
+            if self.has_delete_permission(request, order):
+                links.append(
+                    format_html(
+                        '<a class="order-action order-action-delete" href="{}" '
+                        'title="Delete order" aria-label="Delete order">'
+                        '<svg viewBox="0 0 20 20" aria-hidden="true" '
+                        'fill="none" stroke="currentColor" stroke-width="1.8" '
+                        'stroke-linecap="round" stroke-linejoin="round">'
+                        '<path d="M3 5h14M8 5V3h4v2m3 0-.8 12H5.8L5 5m3 3v6m4-6v6"/>'
+                        "</svg></a>",
+                        reverse("admin:orders_order_delete", args=(order.pk,)),
+                    )
+                )
+            return format_html(
+                '<span class="order-action-group">{}</span>',
+                format_html_join("", "{}", ((link,) for link in links)),
+            )
+
+        return (*super().get_list_display(request), order_actions)
+
+    def changelist_view(self, request, extra_context=None):
+        return super().changelist_view(
+            request,
+            extra_context={
+                **(extra_context or {}),
+                "order_status_choices": Order.Status.choices,
+            },
+        )
 
 
 @admin.register(DeliveryFeeConfig)
