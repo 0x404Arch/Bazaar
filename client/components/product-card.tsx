@@ -1,21 +1,28 @@
 "use client";
 
-import { Heart, ImageIcon, ShoppingCart } from "lucide-react";
+import { ImageIcon, Minus, Plus, ShoppingCart } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useCartStore } from "@/lib/cart";
 import { formatPrice, type Product } from "@/lib/catalog";
+import { useHydrated } from "@/lib/use-hydrated";
 
 export function ProductCard({
   product,
-  actionLabel = "Add to Cart",
+  actionLabel = "Add",
 }: {
   product: Product;
   actionLabel?: string;
 }) {
+  const hydrated = useHydrated();
   const addItem = useCartStore((state) => state.addItem);
+  const quantity = useCartStore(
+    (state) =>
+      state.items.find((item) => item.productId === product.id)?.quantity ?? 0,
+  );
+  const setQuantity = useCartStore((state) => state.setQuantity);
   const outOfStock = product.stock <= 0;
 
   const handleAdd = () => {
@@ -55,11 +62,6 @@ export function ProductCard({
             Out of stock
           </Badge>
         ) : null}
-        {/* Wishlist arrives in Phase 5, so the heart is decorative for now. */}
-        <Heart
-          className="pointer-events-none absolute right-3 top-3 size-5 text-foreground/60"
-          aria-hidden="true"
-        />
       </div>
 
       <div className="flex flex-1 flex-col gap-1 p-3 sm:p-4">
@@ -78,19 +80,51 @@ export function ProductCard({
           <span className="text-base font-bold">
             {formatPrice(product.price)}
           </span>
-          <Button
-            type="button"
-            size="sm"
-            className="rounded-full px-3"
-            aria-label={outOfStock ? "Out of stock" : "Add to Cart"}
-            disabled={outOfStock}
-            onClick={handleAdd}
-          >
-            <ShoppingCart aria-hidden="true" />
-            <span className="whitespace-nowrap">
-              {outOfStock ? "Out of stock" : actionLabel}
-            </span>
-          </Button>
+          {hydrated && quantity > 0 ? (
+            <div className="flex items-center rounded-lg border border-input">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                className="rounded-md"
+                aria-label={`Decrease quantity for ${product.name}`}
+                onClick={() => setQuantity(product.id, quantity - 1)}
+              >
+                <Minus aria-hidden="true" />
+              </Button>
+              <span
+                aria-live="polite"
+                className="min-w-6 text-center text-sm font-semibold"
+              >
+                {quantity}
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                className="rounded-md"
+                aria-label={`Increase quantity for ${product.name}`}
+                disabled={quantity >= product.stock}
+                onClick={() => setQuantity(product.id, quantity + 1)}
+              >
+                <Plus aria-hidden="true" />
+              </Button>
+            </div>
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              className="rounded-md px-3"
+              aria-label={outOfStock ? "Out of stock" : "Add"}
+              disabled={outOfStock}
+              onClick={handleAdd}
+            >
+              <ShoppingCart aria-hidden="true" />
+              <span className="whitespace-nowrap">
+                {outOfStock ? "Out of stock" : actionLabel}
+              </span>
+            </Button>
+          )}
         </div>
       </div>
     </article>

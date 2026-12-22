@@ -112,7 +112,6 @@ function CartRow({ item }: { item: CartItem }) {
             size="icon-sm"
             className="rounded-full"
             aria-label={`Decrease quantity for ${item.name}`}
-            disabled={item.quantity <= 1}
             onClick={() => setQuantity(item.productId, item.quantity - 1)}
           >
             <Minus aria-hidden="true" />

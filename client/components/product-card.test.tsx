@@ -35,6 +35,14 @@ afterEach(() => {
 });
 
 describe("ProductCard", () => {
+  it("does not render a wishlist heart", () => {
+    const { container } = renderWithClient(
+      <ProductCard product={product} actionLabel="Add" />,
+    );
+
+    expect(container.querySelector(".lucide-heart")).not.toBeInTheDocument();
+  });
+
   it("keeps the image and title links to the product detail page", () => {
     renderWithClient(<ProductCard product={product} actionLabel="Add" />);
 
@@ -52,7 +60,7 @@ describe("ProductCard", () => {
   it("adds the product snapshot to the cart from the Add button", () => {
     renderWithClient(<ProductCard product={product} actionLabel="Add" />);
 
-    const button = screen.getByRole("button", { name: "Add to Cart" });
+    const button = screen.getByRole("button", { name: "Add" });
     expect(button).toHaveTextContent("Add");
 
     fireEvent.click(button);
@@ -68,19 +76,55 @@ describe("ProductCard", () => {
         quantity: 1,
       },
     ]);
+    expect(
+      screen.getByRole("button", {
+        name: "Decrease quantity for Ceramic Mug",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: "Increase quantity for Ceramic Mug",
+      }),
+    ).toBeInTheDocument();
   });
 
-  it("clamps repeated adds to the available stock", () => {
+  it("increments and removes the item with the quantity controls", () => {
+    renderWithClient(<ProductCard product={product} actionLabel="Add" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Increase quantity for Ceramic Mug" }),
+    );
+    expect(useCartStore.getState().items[0].quantity).toBe(2);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Decrease quantity for Ceramic Mug" }),
+    );
+    expect(useCartStore.getState().items[0].quantity).toBe(1);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Decrease quantity for Ceramic Mug" }),
+    );
+    expect(useCartStore.getState().items).toEqual([]);
+    expect(
+      screen.getByRole("button", { name: "Add" }),
+    ).toBeInTheDocument();
+  });
+
+  it("clamps quantity increments to the available stock", () => {
     renderWithClient(
       <ProductCard product={{ ...product, stock: 2 }} actionLabel="Add" />,
     );
 
-    const button = screen.getByRole("button", { name: "Add to Cart" });
-    fireEvent.click(button);
-    fireEvent.click(button);
-    fireEvent.click(button);
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    const increase = screen.getByRole("button", {
+      name: "Increase quantity for Ceramic Mug",
+    });
+    fireEvent.click(increase);
+    fireEvent.click(increase);
 
     expect(useCartStore.getState().items[0].quantity).toBe(2);
+    expect(increase).toBeDisabled();
   });
 
   it("disables the add button with Out of stock text when sold out", () => {

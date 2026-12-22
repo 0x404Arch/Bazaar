@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import {
   parseAuthError,
   type AuthFormErrors,
@@ -18,6 +19,7 @@ export function LoginForm() {
   const login = useLogin();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState<AuthFormErrors>({ fields: {} });
 
   // Covers "already signed in" and the redirect right after a successful login.
@@ -77,19 +79,38 @@ export function LoginForm() {
 
       <div className="flex flex-col gap-2">
         <Label htmlFor="login-password">Password</Label>
-        <Input
-          id="login-password"
-          name="password"
-          type="password"
-          autoComplete="current-password"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          disabled={login.isPending}
-          aria-invalid={errors.fields.password ? true : undefined}
-          aria-describedby={
-            errors.fields.password ? "login-password-error" : undefined
-          }
-        />
+        <div className="relative">
+          <Input
+            id="login-password"
+            name="password"
+            type={showPassword ? "text" : "password"}
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            disabled={login.isPending}
+            aria-invalid={errors.fields.password ? true : undefined}
+            aria-describedby={
+              errors.fields.password ? "login-password-error" : undefined
+            }
+            className="pr-10"
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            className="absolute right-1 top-1/2 -translate-y-1/2"
+            aria-label={showPassword ? "Hide password" : "Show password"}
+            aria-controls="login-password"
+            aria-pressed={showPassword}
+            onClick={() => setShowPassword((visible) => !visible)}
+          >
+            {showPassword ? (
+              <EyeOff aria-hidden="true" />
+            ) : (
+              <Eye aria-hidden="true" />
+            )}
+          </Button>
+        </div>
         {errors.fields.password ? (
           <p id="login-password-error" className="text-xs text-destructive">
             {errors.fields.password}

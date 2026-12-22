@@ -68,17 +68,22 @@ describe("cart store", () => {
     expect(useCartStore.getState().items[0].quantity).toBe(1);
   });
 
-  it("clamps setQuantity between 1 and stock", () => {
+  it("clamps positive setQuantity values to stock", () => {
     useCartStore.getState().addItem(apple);
-
-    useCartStore.getState().setQuantity(apple.productId, 0);
-    expect(useCartStore.getState().items[0].quantity).toBe(1);
 
     useCartStore.getState().setQuantity(apple.productId, 99);
     expect(useCartStore.getState().items[0].quantity).toBe(3);
 
     useCartStore.getState().setQuantity(999, 2);
     expect(useCartStore.getState().items).toHaveLength(1);
+  });
+
+  it("removes an item when its quantity is decreased to zero", () => {
+    useCartStore.getState().addItem(apple);
+
+    useCartStore.getState().setQuantity(apple.productId, 0);
+
+    expect(useCartStore.getState().items).toEqual([]);
   });
 
   it("updates the stock snapshot and clamps the quantity to it", () => {

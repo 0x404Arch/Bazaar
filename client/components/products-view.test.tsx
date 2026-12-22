@@ -54,7 +54,7 @@ afterEach(() => {
 });
 
 describe("ProductsView", () => {
-  it("renders the banner, products, chips and pagination from the URL", async () => {
+  it("renders the banner, products and pagination from the URL", async () => {
     searchParamsMock.current = new URLSearchParams(
       "search=mug&category=home-living&page=2",
     );
@@ -81,31 +81,11 @@ describe("ProductsView", () => {
     expect(
       screen.getByText("Discover great products from local sellers"),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("searchbox", { name: "Search products" }),
-    ).toHaveValue("mug");
     expect(screen.getByText("Results for “mug”")).toBeInTheDocument();
 
     expect(await screen.findByText("Ceramic Mug")).toBeInTheDocument();
     expect(fetchMock.mock.calls.map(([url]) => url)).toContain(
       "/api/products?category=home-living&search=mug&page=2",
-    );
-
-    expect(screen.getByRole("link", { name: "All" })).toHaveAttribute(
-      "href",
-      "/products?search=mug",
-    );
-    const activeChip = await screen.findByRole("link", {
-      name: "Home & Living",
-    });
-    expect(activeChip).toHaveAttribute(
-      "href",
-      "/products?search=mug&category=home-living",
-    );
-    expect(activeChip).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("link", { name: "Fashion" })).toHaveAttribute(
-      "href",
-      "/products?search=mug&category=fashion",
     );
 
     expect(
@@ -135,8 +115,43 @@ describe("ProductsView", () => {
     );
   });
 
-  it("submits a search, keeping the category and resetting the page", async () => {
+  it("omits the search bar and category chip navigation", async () => {
     searchParamsMock.current = new URLSearchParams("category=fashion&page=2");
+    mockFetch((url) => {
+      if (url === "/api/categories") {
+        return jsonResponse(page(categories));
+      }
+      if (url.startsWith("/api/products")) {
+        return jsonResponse(page([product]));
+      }
+      return undefined;
+    });
+    const { container } = renderWithClient(<ProductsView />);
+
+    expect(await screen.findByText("Ceramic Mug")).toBeInTheDocument();
+    expect(screen.queryByRole("search")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("navigation", { name: "Categories" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("checkbox", { name: /Fashion/ }),
+    ).toBeInTheDocument();
+
+    const filterToggle = screen.getByRole("button", { name: "Filters" });
+    const filterPanel = container.querySelector("#product-filters-desktop");
+    expect(filterToggle).toHaveAttribute("aria-expanded", "false");
+    expect(filterPanel).toHaveClass("hidden");
+
+    fireEvent.click(filterToggle);
+    expect(filterToggle).toHaveAttribute("aria-expanded", "true");
+    expect(filterPanel).toHaveClass("md:block");
+
+    fireEvent.click(filterToggle);
+    expect(filterToggle).toHaveAttribute("aria-expanded", "false");
+    expect(filterPanel).toHaveClass("hidden");
+  });
+
+  it("opens the mobile filters and sorting popup", async () => {
     mockFetch((url) => {
       if (url === "/api/categories") {
         return jsonResponse(page(categories));
@@ -148,16 +163,42 @@ describe("ProductsView", () => {
     });
     renderWithClient(<ProductsView />);
 
-    expect(await screen.findByText("Ceramic Mug")).toBeInTheDocument();
-    fireEvent.change(
-      screen.getByRole("searchbox", { name: "Search products" }),
-      { target: { value: "shirt" } },
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open filters and sort" }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Search" }));
 
-    expect(routerMock.push).toHaveBeenCalledWith(
-      "/products?search=shirt&category=fashion",
+    const popup = await screen.findByRole("dialog");
+    expect(popup).toHaveClass("max-h-[65dvh]", "overflow-y-auto");
+    const sort = within(popup).getByLabelText("Sort by");
+    expect(sort).toHaveValue("");
+    const categoryHeading = within(popup).getByRole("heading", {
+      name: "Category",
+    });
+    expect(
+      within(popup).queryByRole("checkbox", { name: /Fashion/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(popup).queryByRole("heading", { name: "Availability" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("checkbox", { name: "In Stock Only" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(categoryHeading);
+
+    const fashionFilter = await within(popup).findByRole("checkbox", {
+      name: /Fashion/,
+    });
+    expect(fashionFilter).toBeInTheDocument();
+    fireEvent.click(fashionFilter);
+    expect(routerMock.push).toHaveBeenCalledWith("/products?category=fashion");
+
+    fireEvent.change(sort, { target: { value: "-price" } });
+    expect(routerMock.push).toHaveBeenCalledWith("/products?ordering=-price");
+
+    fireEvent.click(
+      within(popup).getByRole("button", { name: "Close filters and sort" }),
     );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("toggles category checkboxes in the URL and resets the page", async () => {
@@ -216,34 +257,7 @@ describe("ProductsView", () => {
     expect(routerMock.push).toHaveBeenLastCalledWith("/products");
   });
 
-  it("filters by in-stock availability and sends in_stock", async () => {
-    searchParamsMock.current = new URLSearchParams("category=fashion");
-    const fetchMock = mockFetch((url) => {
-      if (url === "/api/categories") {
-        return jsonResponse(page(categories));
-      }
-      if (url.startsWith("/api/products")) {
-        return jsonResponse(page([product]));
-      }
-      return undefined;
-    });
-    renderWithClient(<ProductsView />);
-
-    const inStock = await screen.findByRole("checkbox", {
-      name: "In Stock Only",
-    });
-    expect(inStock).not.toBeChecked();
-    fireEvent.click(inStock);
-
-    expect(routerMock.push).toHaveBeenCalledWith(
-      "/products?category=fashion&in_stock=true",
-    );
-    expect(fetchMock.mock.calls.map(([url]) => url)).toContain(
-      "/api/products?category=fashion",
-    );
-  });
-
-  it("reads in-stock from the URL and sends in_stock=true", async () => {
+  it("applies in-stock filters from the URL", async () => {
     searchParamsMock.current = new URLSearchParams("in_stock=true");
     const fetchMock = mockFetch((url) => {
       if (url === "/api/categories") {
@@ -256,9 +270,10 @@ describe("ProductsView", () => {
     });
     renderWithClient(<ProductsView />);
 
+    expect(await screen.findByText("Ceramic Mug")).toBeInTheDocument();
     expect(
-      await screen.findByRole("checkbox", { name: "In Stock Only" }),
-    ).toBeChecked();
+      screen.queryByRole("checkbox", { name: "In Stock Only" }),
+    ).not.toBeInTheDocument();
     expect(fetchMock.mock.calls.map(([url]) => url)).toContain(
       "/api/products?in_stock=true",
     );
@@ -317,7 +332,7 @@ describe("ProductsView", () => {
     );
   });
 
-  it("keeps multiple categories active on chips and lets a chip pick one", async () => {
+  it("keeps multiple categories active and lets filters remove one", async () => {
     searchParamsMock.current = new URLSearchParams(
       "category=fashion,home-living",
     );
@@ -333,27 +348,16 @@ describe("ProductsView", () => {
     renderWithClient(<ProductsView />);
 
     expect(await screen.findByText("Ceramic Mug")).toBeInTheDocument();
-    const fashionChip = screen.getByRole("link", { name: "Fashion" });
-    expect(fashionChip).toHaveAttribute("aria-current", "page");
-    expect(fashionChip).toHaveAttribute("href", "/products?category=fashion");
-    const livingChip = screen.getByRole("link", { name: "Home & Living" });
-    expect(livingChip).toHaveAttribute("aria-current", "page");
-    expect(livingChip).toHaveAttribute(
-      "href",
+    const fashionFilter = screen.getByRole("checkbox", { name: /Fashion/ });
+    expect(fashionFilter).toBeChecked();
+    expect(
+      screen.getByRole("checkbox", { name: /Home & Living/ }),
+    ).toBeChecked();
+
+    fireEvent.click(fashionFilter);
+    expect(routerMock.push).toHaveBeenCalledWith(
       "/products?category=home-living",
     );
-    expect(screen.getByRole("link", { name: "All" })).toHaveAttribute(
-      "href",
-      "/products",
-    );
-
-    fireEvent.pointerDown(screen.getByRole("button", { name: /more/i }), {
-      button: 0,
-      pointerType: "mouse",
-    });
-    expect(
-      await screen.findByRole("menuitem", { name: "All products" }),
-    ).toHaveAttribute("href", "/products");
   });
 
   it("shows honest rating, seller promo and out-of-stock states", async () => {
@@ -376,7 +380,11 @@ describe("ProductsView", () => {
     const rating = screen.getByRole("group", { name: "Rating" });
     expect(within(rating).queryByRole("radio")).not.toBeInTheDocument();
 
-    expect(screen.getByText("Become a Seller")).toBeInTheDocument();
+    expect(
+      screen
+        .getByText("Become a Seller")
+        .parentElement,
+    ).toHaveClass("hidden", "lg:block");
     expect(
       screen.getByText("Start your online store with Bazaar"),
     ).toBeInTheDocument();

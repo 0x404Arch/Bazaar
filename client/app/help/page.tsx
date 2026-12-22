@@ -47,7 +47,7 @@ export default function HelpPage() {
         </h2>
         <p className="text-sm leading-relaxed text-muted-foreground">
           The cart and checkout are coming soon. Until then, product pages and
-          the Add to Cart button are previews only.
+          the Add button are previews only.
         </p>
       </div>
     </main>

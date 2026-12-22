@@ -342,12 +342,12 @@ function ProductDetailFor({ id }: { id: string }) {
 
                 <Button
                   type="button"
-                  className="h-10 rounded-full px-5"
+                  className="h-10 rounded-md px-5"
                   disabled={outOfStock}
                   onClick={handleAddToCart}
                 >
                   <ShoppingCart aria-hidden="true" />
-                  Add to Cart
+                  Add
                 </Button>
               </div>
 

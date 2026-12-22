@@ -119,7 +119,7 @@ describe("CartView", () => {
     const increase = within(items).getByRole("button", {
       name: "Increase quantity for Fresh Apples (1kg)",
     });
-    expect(decrease).toBeDisabled();
+    expect(decrease).toBeEnabled();
 
     fireEvent.click(increase);
     expect(within(items).getByText("2")).toBeInTheDocument();
@@ -134,6 +134,15 @@ describe("CartView", () => {
 
     fireEvent.click(decrease);
     expect(within(items).getByText("₹240")).toBeInTheDocument();
+
+    fireEvent.click(decrease);
+    expect(within(items).getByText("1")).toBeInTheDocument();
+
+    fireEvent.click(decrease);
+    expect(useCartStore.getState().items).toEqual([]);
+    expect(
+      screen.getByRole("heading", { name: "Your cart is empty" }),
+    ).toBeInTheDocument();
   });
 
   it("removes an item and shows the empty state once the cart is empty", async () => {

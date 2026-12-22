@@ -65,9 +65,9 @@ describe("HomeView", () => {
     expect(hero).toBeInTheDocument();
     expect(
       screen.getByRole("img", {
-        name: "A smiling shopper carrying bags at a local market",
+        name: "A shopper browsing a neighborhood market with shopping bags.",
       }),
-    ).toHaveAttribute("src", expect.stringContaining("hero-market.jpg"));
+    ).toHaveAttribute("src", expect.stringContaining("hero-background.png"));
     expect(screen.getByRole("link", { name: "Shop Now" })).toHaveAttribute(
       "href",
       "/products",
@@ -108,7 +108,7 @@ describe("HomeView", () => {
       "href",
       "/products/1",
     );
-    expect(screen.getAllByRole("button", { name: "Add to Cart" })).toHaveLength(
+    expect(screen.getAllByRole("button", { name: "Add" })).toHaveLength(
       8,
     );
 
@@ -120,15 +120,15 @@ describe("HomeView", () => {
     );
   });
 
-  it("renders the new hero photo, category tiles and promo banners", async () => {
+  it("renders the hero banner, category tiles and promo banners", async () => {
     mockHome([]);
     renderWithClient(<HomeView />);
 
     expect(
       screen.getByRole("img", {
-        name: "A smiling shopper carrying bags at a local market",
+        name: "A shopper browsing a neighborhood market with shopping bags.",
       }),
-    ).toHaveAttribute("src", expect.stringContaining("hero-market.jpg"));
+    ).toHaveAttribute("src", expect.stringContaining("hero-background.png"));
     expect(screen.getByRole("link", { name: "Shop Now" })).toHaveAttribute(
       "href",
       "/products",

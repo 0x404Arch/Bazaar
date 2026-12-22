@@ -3,25 +3,21 @@
 import {
   ArrowRight,
   ChevronDown,
-  Search,
   SlidersHorizontal,
   Store,
+  X,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { DropdownMenu } from "radix-ui";
-import type { FormEvent, ReactNode } from "react";
+import { Popover } from "radix-ui";
+import { useState, type ReactNode } from "react";
 import { ProductCard } from "@/components/product-card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api";
-import { useCategories, useProducts, type Category } from "@/lib/catalog";
-import { categoryImage } from "@/lib/category-images";
-import { cn } from "@/lib/utils";
+import { useCategories, useProducts } from "@/lib/catalog";
 
 const PAGE_SIZE = 20;
-const CHIP_LIMIT = 7;
 
 const gridClass =
   "grid grid-cols-2 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
@@ -45,9 +41,6 @@ const priceOptions = [
   },
   { id: "1000+", label: "₹1000+", minPrice: "1000", maxPrice: "" },
 ];
-
-const menuItemClass =
-  "flex cursor-pointer items-center rounded-md px-2 py-1.5 text-sm outline-none data-highlighted:bg-muted";
 
 type ProductListState = {
   search: string;
@@ -131,95 +124,58 @@ function toggleSlug(category: string, slug: string): string {
   return next.join(",");
 }
 
-function CategoryChip({
-  href,
-  active,
-  icon,
+function FilterSection({
+  id,
+  title,
+  role,
+  collapsible,
   children,
 }: {
-  href: string;
-  active: boolean;
-  icon?: string | null;
+  id: string;
+  title: string;
+  role: "group" | "radiogroup";
+  collapsible: boolean;
   children: ReactNode;
 }) {
-  return (
-    <Button
-      asChild
-      variant={active ? "default" : "outline"}
-      size="sm"
-      className={cn(
-        "h-8 gap-1 rounded-full px-2 text-xs",
-        active
-          ? "shadow-sm shadow-primary/25"
-          : "border-primary/15 bg-primary/5 hover:bg-primary/10",
-      )}
-    >
-      <Link href={href} aria-current={active ? "page" : undefined}>
-        {icon ? (
-          <Image
-            src={icon}
-            alt=""
-            width={16}
-            height={16}
-            className="size-3.5 rounded-full object-cover"
-          />
-        ) : null}
-        {children}
-      </Link>
-    </Button>
+  const heading = (
+    <h3 id={id} className="text-sm font-semibold">
+      {title}
+    </h3>
   );
-}
 
-function MoreCategoriesMenu({
-  href,
-  overflow,
-  allHref,
-}: {
-  href: (slug: string) => string;
-  overflow: Category[];
-  allHref: string;
-}) {
-  return (
-    <DropdownMenu.Root>
-      <DropdownMenu.Trigger asChild>
-        <button
-          type="button"
-          className="inline-flex h-8 items-center gap-1 rounded-full border border-primary/15 bg-primary/5 px-2.5 text-xs font-medium outline-none transition-colors hover:bg-primary/10 focus-visible:ring-3 focus-visible:ring-ring/50"
-        >
-          More
-          <ChevronDown className="size-4" aria-hidden="true" />
-        </button>
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content
-          align="start"
-          sideOffset={8}
-          className="z-50 min-w-44 rounded-lg border bg-popover p-1 text-popover-foreground shadow-md outline-none"
-        >
-          {overflow.map((category) => (
-            <DropdownMenu.Item
-              key={category.id}
-              asChild
-              className={menuItemClass}
-            >
-              <Link href={href(category.slug)}>{category.name}</Link>
-            </DropdownMenu.Item>
-          ))}
-          {overflow.length > 0 ? (
-            <DropdownMenu.Separator className="my-1 h-px bg-border" />
-          ) : null}
-          <DropdownMenu.Item asChild className={menuItemClass}>
-            <Link href={allHref}>All products</Link>
-          </DropdownMenu.Item>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+  return collapsible ? (
+    <details className="group mt-4 border-t pt-4">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
+        {heading}
+        <ChevronDown
+          className="size-4 text-muted-foreground transition-transform group-open:rotate-180"
+          aria-hidden="true"
+        />
+      </summary>
+      <div
+        role={role}
+        aria-labelledby={id}
+        className="mt-3 flex flex-col gap-2"
+      >
+        {children}
+      </div>
+    </details>
+  ) : (
+    <div
+      role={role}
+      aria-labelledby={id}
+      className="mt-4 flex flex-col gap-2 border-t pt-4"
+    >
+      {heading}
+      {children}
+    </div>
   );
 }
 
 export function ProductsView() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const state = parseState(searchParams);
   const {
     search,
@@ -258,22 +214,131 @@ export function ProductsView() {
     router.push(productsHref({ ...state, page: 1, ...changes }));
   };
 
-  const handleSearch = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const value = String(
-      new FormData(event.currentTarget).get("search") ?? "",
-    ).trim();
-    updateState({ search: value });
-  };
+  const renderFilters = (
+    idPrefix: string,
+    className: string,
+    collapsible = false,
+  ) => (
+    <div
+      id={`product-filters-${idPrefix}`}
+      className={className}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-base font-bold">Filters</h2>
+        <Link
+          href="/products"
+          className="text-sm font-medium text-primary hover:underline"
+        >
+          Clear All
+        </Link>
+      </div>
+
+      <FilterSection
+        id={`${idPrefix}-filter-category`}
+        title="Category"
+        role="group"
+        collapsible={collapsible}
+      >
+        {categories.isPending ? (
+          <div className="flex flex-col gap-2" aria-busy="true">
+            {Array.from({ length: 4 }, (_, index) => (
+              <div
+                key={index}
+                className="h-4 w-32 animate-pulse rounded bg-muted"
+              />
+            ))}
+            <span className="sr-only">Loading categories…</span>
+          </div>
+        ) : categories.isError ? (
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span>Could not load categories.</span>
+            <Button
+              variant="link"
+              size="sm"
+              className="h-auto p-0"
+              onClick={() => categories.refetch()}
+            >
+              Try again
+            </Button>
+          </div>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {categories.data.map((item) => (
+              <li key={item.id}>
+                <label className="flex cursor-pointer items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-primary"
+                    checked={selectedSlugs.includes(item.slug)}
+                    onChange={() =>
+                      updateState({
+                        category: toggleSlug(category, item.slug),
+                      })
+                    }
+                  />
+                  <span>{item.name}</span>
+                  <span className="text-xs text-muted-foreground">
+                    ({item.product_count})
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        )}
+      </FilterSection>
+
+      <FilterSection
+        id={`${idPrefix}-filter-price`}
+        title="Price Range"
+        role="radiogroup"
+        collapsible={collapsible}
+      >
+        {priceOptions.map((option) => (
+          <label
+            key={option.id}
+            className="flex cursor-pointer items-center gap-2 text-sm"
+          >
+            <input
+              type="radio"
+              name={`${idPrefix}-price`}
+              className="size-4 accent-primary"
+              checked={
+                minPrice === option.minPrice && maxPrice === option.maxPrice
+              }
+              onChange={() =>
+                updateState({
+                  minPrice: option.minPrice,
+                  maxPrice: option.maxPrice,
+                })
+              }
+            />
+            {option.label}
+          </label>
+        ))}
+      </FilterSection>
+
+      <FilterSection
+        id={`${idPrefix}-filter-rating`}
+        title="Rating"
+        role="group"
+        collapsible={collapsible}
+      >
+        <p
+          className={`text-xs text-muted-foreground ${
+            collapsible ? "" : "mt-2"
+          }`}
+        >
+          No ratings yet. Reviews are coming soon.
+        </p>
+      </FilterSection>
+    </div>
+  );
 
   const total = products.data?.count ?? 0;
   const from = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
   const to = products.data
     ? from + products.data.results.length - 1
     : 0;
-
-  const visibleCategories = categories.data?.slice(0, CHIP_LIMIT) ?? [];
-  const overflowCategories = categories.data?.slice(CHIP_LIMIT) ?? [];
 
   return (
     <div className="flex flex-col gap-6">
@@ -303,143 +368,35 @@ export function ProductsView() {
       </section>
 
       <div className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)] xl:grid-cols-[17rem_minmax(0,1fr)]">
-        <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-24 lg:self-start">
-          <div className="rounded-2xl bg-card p-4 ring-1 ring-foreground/10">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-base font-bold">Filters</h2>
-              <Link
-                href="/products"
-                className="text-sm font-medium text-primary hover:underline"
-              >
-                Clear All
-              </Link>
-            </div>
+        <aside className="hidden min-w-0 flex-col gap-4 md:flex lg:sticky lg:top-24 lg:self-start">
+          <Button
+            type="button"
+            variant="outline"
+            className="hidden w-full justify-between md:flex lg:hidden"
+            aria-expanded={filtersOpen}
+            aria-controls="product-filters-desktop"
+            onClick={() => setFiltersOpen((open) => !open)}
+          >
+            <span className="flex items-center gap-2">
+              <SlidersHorizontal className="size-4" aria-hidden="true" />
+              Filters
+            </span>
+            <ChevronDown
+              className={`size-4 transition-transform ${
+                filtersOpen ? "rotate-180" : ""
+              }`}
+              aria-hidden="true"
+            />
+          </Button>
 
-            <div
-              role="group"
-              aria-labelledby="filter-category"
-              className="mt-4 flex flex-col gap-2 border-t pt-4"
-            >
-              <h3 id="filter-category" className="text-sm font-semibold">
-                Category
-              </h3>
-              {categories.isPending ? (
-                <div className="flex flex-col gap-2" aria-busy="true">
-                  {Array.from({ length: 4 }, (_, index) => (
-                    <div
-                      key={index}
-                      className="h-4 w-32 animate-pulse rounded bg-muted"
-                    />
-                  ))}
-                  <span className="sr-only">Loading categories…</span>
-                </div>
-              ) : categories.isError ? (
-                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                  <span>Could not load categories.</span>
-                  <Button
-                    variant="link"
-                    size="sm"
-                    className="h-auto p-0"
-                    onClick={() => categories.refetch()}
-                  >
-                    Try again
-                  </Button>
-                </div>
-              ) : (
-                <ul className="flex flex-col gap-2">
-                  {categories.data.map((item) => (
-                    <li key={item.id}>
-                      <label className="flex cursor-pointer items-center gap-2 text-sm">
-                        <input
-                          type="checkbox"
-                          className="size-4 accent-primary"
-                          checked={selectedSlugs.includes(item.slug)}
-                          onChange={() =>
-                            updateState({
-                              category: toggleSlug(category, item.slug),
-                            })
-                          }
-                        />
-                        <span>{item.name}</span>
-                        <span className="text-xs text-muted-foreground">
-                          ({item.product_count})
-                        </span>
-                      </label>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
+          {renderFilters(
+            "desktop",
+            `rounded-2xl bg-card p-4 ring-1 ring-foreground/10 ${
+              filtersOpen ? "hidden md:block" : "hidden lg:block"
+            }`,
+          )}
 
-            <div
-              role="radiogroup"
-              aria-labelledby="filter-price"
-              className="mt-4 flex flex-col gap-2 border-t pt-4"
-            >
-              <h3 id="filter-price" className="text-sm font-semibold">
-                Price Range
-              </h3>
-              {priceOptions.map((option) => (
-                <label
-                  key={option.id}
-                  className="flex cursor-pointer items-center gap-2 text-sm"
-                >
-                  <input
-                    type="radio"
-                    name="price"
-                    className="size-4 accent-primary"
-                    checked={
-                      minPrice === option.minPrice &&
-                      maxPrice === option.maxPrice
-                    }
-                    onChange={() =>
-                      updateState({
-                        minPrice: option.minPrice,
-                        maxPrice: option.maxPrice,
-                      })
-                    }
-                  />
-                  {option.label}
-                </label>
-              ))}
-            </div>
-
-            <div
-              role="group"
-              aria-labelledby="filter-rating"
-              className="mt-4 border-t pt-4"
-            >
-              <h3 id="filter-rating" className="text-sm font-semibold">
-                Rating
-              </h3>
-              <p className="mt-2 text-xs text-muted-foreground">
-                No ratings yet. Reviews are coming soon.
-              </p>
-            </div>
-
-            <div
-              role="group"
-              aria-labelledby="filter-availability"
-              className="mt-4 border-t pt-4"
-            >
-              <h3 id="filter-availability" className="text-sm font-semibold">
-                Availability
-              </h3>
-              <label className="mt-2 flex cursor-pointer items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="size-4 accent-primary"
-                  checked={inStock}
-                  onChange={(event) =>
-                    updateState({ inStock: event.target.checked })
-                  }
-                />
-                In Stock Only
-              </label>
-            </div>
-          </div>
-
-          <div className="rounded-2xl bg-primary/10 p-4 ring-1 ring-primary/10">
+          <div className="hidden rounded-2xl bg-primary/10 p-4 ring-1 ring-primary/10 lg:block">
             <span className="flex size-10 items-center justify-center rounded-xl bg-card text-primary shadow-sm">
               <Store className="size-5" aria-hidden="true" />
             </span>
@@ -462,69 +419,11 @@ export function ProductsView() {
         </aside>
 
         <div className="flex min-w-0 flex-col gap-4">
-          <form
-            role="search"
-            aria-label="Search products"
-            onSubmit={handleSearch}
-            className="relative flex max-w-2xl items-center"
-          >
-            <Search
-              className="pointer-events-none absolute left-3 size-4 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <Input
-              key={search}
-              type="search"
-              name="search"
-              aria-label="Search products"
-              defaultValue={search}
-              placeholder="Search for products…"
-              className="h-11 rounded-full bg-muted pl-10 pr-28"
-            />
-            <Button
-              type="submit"
-              size="sm"
-              className="absolute right-1.5 rounded-full"
-            >
-              Search
-            </Button>
-          </form>
-
           {search ? (
             <p className="text-sm text-muted-foreground">
               Results for “{search}”
             </p>
           ) : null}
-
-          <nav aria-label="Categories" className="flex flex-wrap gap-1.5">
-            <CategoryChip
-              href={productsHref({ ...state, category: "", page: 1 })}
-              active={selectedSlugs.length === 0}
-            >
-              All
-            </CategoryChip>
-            {visibleCategories.map((item) => (
-              <CategoryChip
-                key={item.id}
-                href={productsHref({
-                  ...state,
-                  category: item.slug,
-                  page: 1,
-                })}
-                active={selectedSlugs.includes(item.slug)}
-                icon={categoryImage(item.slug)}
-              >
-                {item.name}
-              </CategoryChip>
-            ))}
-            <MoreCategoriesMenu
-              href={(slug) =>
-                productsHref({ ...state, category: slug, page: 1 })
-              }
-              overflow={overflowCategories}
-              allHref={productsHref({ ...state, category: "", page: 1 })}
-            />
-          </nav>
 
           {seller ? (
             <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -541,13 +440,13 @@ export function ProductsView() {
             </div>
           ) : null}
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center justify-between gap-2">
             {products.data && products.data.results.length > 0 ? (
-              <p className="text-sm text-muted-foreground">
+              <p className="whitespace-nowrap text-sm text-muted-foreground">
                 Showing {from}–{to} of {total} products
               </p>
             ) : null}
-            <div className="ml-auto flex items-center gap-1 rounded-full border border-input bg-background pl-3 pr-1 focus-within:ring-3 focus-within:ring-ring/50">
+            <div className="relative ml-auto hidden h-9 shrink-0 items-center gap-1 rounded-full border border-input bg-background pl-3 pr-1 focus-within:ring-3 focus-within:ring-ring/50 md:flex">
               <SlidersHorizontal
                 className="size-4 shrink-0 text-muted-foreground"
                 aria-hidden="true"
@@ -681,6 +580,72 @@ export function ProductsView() {
           )}
         </div>
       </div>
+
+      <Popover.Root>
+        <Popover.Trigger asChild>
+          <Button
+            type="button"
+            size="icon-lg"
+            className="fixed bottom-5 right-5 z-40 size-14 rounded-full bg-primary text-primary-foreground shadow-lg hover:bg-primary/90 md:hidden"
+            aria-label="Open filters and sort"
+          >
+            <SlidersHorizontal
+              className="size-6 text-primary-foreground"
+              aria-hidden="true"
+            />
+          </Button>
+        </Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content
+            side="top"
+            align="end"
+            sideOffset={12}
+            collisionPadding={16}
+            className="z-50 max-h-[65dvh] w-[calc(100vw-2rem)] max-w-xs overflow-y-auto overscroll-contain rounded-2xl border bg-card p-4 text-card-foreground shadow-xl outline-none md:hidden"
+          >
+            <div className="flex items-center justify-between gap-4">
+              <Popover.Title className="text-lg font-semibold">
+                Filters &amp; Sort
+              </Popover.Title>
+              <Popover.Close asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Close filters and sort"
+                >
+                  <X aria-hidden="true" />
+                </Button>
+              </Popover.Close>
+            </div>
+
+            <div className="mt-4 flex flex-col gap-2">
+              <label
+                htmlFor="mobile-sort-by"
+                className="text-sm font-semibold"
+              >
+                Sort by
+              </label>
+              <select
+                id="mobile-sort-by"
+                value={ordering}
+                onChange={(event) =>
+                  updateState({ ordering: event.target.value })
+                }
+                className="h-10 rounded-lg border border-input bg-background px-3 text-sm"
+              >
+                {orderingOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {renderFilters("mobile", "mt-4 border-t pt-4", true)}
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
     </div>
   );
 }

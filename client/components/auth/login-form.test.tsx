@@ -44,6 +44,20 @@ afterEach(() => {
 });
 
 describe("LoginForm", () => {
+  it("toggles password visibility", () => {
+    mockAnonymousSession();
+    renderWithClient(<LoginForm />);
+
+    const password = screen.getByLabelText("Password");
+    expect(password).toHaveAttribute("type", "password");
+
+    fireEvent.click(screen.getByRole("button", { name: "Show password" }));
+    expect(password).toHaveAttribute("type", "text");
+
+    fireEvent.click(screen.getByRole("button", { name: "Hide password" }));
+    expect(password).toHaveAttribute("type", "password");
+  });
+
   it("shows required errors and does not call the API", async () => {
     const fetchMock = mockAnonymousSession();
     renderWithClient(<LoginForm />);

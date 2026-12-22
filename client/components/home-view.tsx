@@ -75,42 +75,51 @@ function Hero() {
   return (
     <section
       aria-labelledby="hero-heading"
-      className="relative isolate overflow-hidden bg-background pb-16 md:pb-24"
+      className="relative isolate mx-4 overflow-hidden rounded-2xl bg-background pb-16 sm:mx-6 md:mx-auto md:aspect-[2.8] md:w-[calc(100%-3rem)] md:max-w-7xl md:rounded-3xl md:pb-0"
     >
       <Image
         src="/hero-market.jpg"
         alt="A smiling shopper carrying bags at a local market"
         fill
-        preload
-        fetchPriority="high"
         sizes="100vw"
-        className="object-cover object-[50%_30%] md:object-[10%_35%] xl:object-[0%_35%]"
+        className="object-cover object-[50%_30%] md:hidden"
       />
-      {/* Mobile veil keeps the copy readable over the photo. */}
       <div
         aria-hidden="true"
         className="absolute inset-0 bg-background/80 md:hidden"
       />
 
-      <div className="relative mx-auto flex w-full max-w-7xl flex-col items-start gap-5 px-4 py-10 sm:px-6 md:min-h-104 md:justify-center md:py-16">
-        <p className="text-4xl font-extrabold tracking-tight text-primary sm:text-5xl">
+      <Image
+        src="/hero-background.png"
+        alt="A shopper browsing a neighborhood market with shopping bags."
+        fill
+        sizes="100vw"
+        className="hidden object-cover object-center md:block"
+      />
+
+      <div className="relative mx-auto flex w-full max-w-7xl flex-col items-start gap-5 px-4 py-10 sm:px-6 md:absolute md:inset-0 md:justify-center md:gap-2 md:max-w-none md:px-[5.5%] md:py-0">
+        <p className="text-4xl font-extrabold tracking-tight text-primary sm:text-5xl md:mb-1 md:text-4xl lg:text-5xl">
           Bazaar
         </p>
         <h1
           id="hero-heading"
-          className="max-w-3xl text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl xl:text-6xl"
+          className="max-w-3xl text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl md:max-w-[55%] md:text-4xl lg:text-5xl"
         >
           Local Markets. Online.
         </h1>
-        <p className="max-w-md text-base text-muted-foreground sm:text-lg">
+        <p className="max-w-md text-base text-muted-foreground sm:text-lg md:max-w-[44%]">
           Discover great products from local sellers in your community.
         </p>
         <Button
           asChild
           size="lg"
-          className="h-12 rounded-full px-7 text-base font-semibold shadow-lg shadow-primary/25"
+          className="h-12 rounded-full px-7 text-base font-semibold shadow-lg shadow-primary/25 md:mt-2 md:border-2 md:border-white md:px-6 md:shadow-primary/40 md:hover:scale-105 md:hover:bg-primary/90"
         >
-          <Link href="/products">
+          <Link
+            href="/products"
+            aria-label="Shop Now"
+            className="md:focus-visible:ring-3"
+          >
             Shop Now
             <ArrowRight aria-hidden="true" />
           </Link>

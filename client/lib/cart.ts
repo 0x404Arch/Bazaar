@@ -69,13 +69,26 @@ export const useCartStore = create<CartState>()(
           items: state.items.filter((item) => item.productId !== productId),
         })),
       setQuantity: (productId, quantity) =>
-        set((state) => ({
-          items: state.items.map((item) =>
-            item.productId === productId
-              ? { ...item, quantity: clampQuantity(quantity, item.stock) }
-              : item,
-          ),
-        })),
+        set((state) => {
+          const nextQuantity = Number.isFinite(quantity)
+            ? Math.floor(quantity)
+            : 1;
+          if (nextQuantity <= 0) {
+            return {
+              items: state.items.filter((item) => item.productId !== productId),
+            };
+          }
+          return {
+            items: state.items.map((item) =>
+              item.productId === productId
+                ? {
+                    ...item,
+                    quantity: clampQuantity(nextQuantity, item.stock),
+                  }
+                : item,
+            ),
+          };
+        }),
       setStock: (productId, stock) =>
         set((state) => ({
           items: state.items.map((item) => {
