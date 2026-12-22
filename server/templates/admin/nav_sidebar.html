@@ -57,11 +57,5 @@
   <div class="sidebar-account">
     <span class="account-avatar" aria-hidden="true">{{ user.get_username|first|upper }}</span>
     <span class="account-name"><strong>{{ user.get_username|capfirst }}</strong><small>{% if user.is_superuser %}{% translate 'Super administrator' %}{% else %}{% translate 'Administrator' %}{% endif %}</small></span>
-    <form method="post" action="{% url 'admin:logout' %}">
-      {% csrf_token %}
-      <button type="submit" class="sidebar-logout" aria-label="{% translate 'Sign out' %}">
-        {% translate 'Sign out' %}
-      </button>
-    </form>
   </div>
 </aside>

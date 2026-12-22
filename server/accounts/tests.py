@@ -95,6 +95,8 @@ class AdminTests(TestCase):
         )
         self.assertContains(response, 'id="sidebar-toggle"')
         self.assertContains(response, 'aria-expanded="true"')
+        self.assertNotContains(response, "sidebar-logout")
+        self.assertContains(response, "Log out")
         self.assertContains(response, "bazaar-admin-sidebar")
         self.assertContains(response, "<strong>Admin</strong>")
         self.assertContains(response, "--primary: #c2410c")
