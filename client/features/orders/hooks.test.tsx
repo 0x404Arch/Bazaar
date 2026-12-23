@@ -3,39 +3,25 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError } from "@/lib/api";
-import type { Paginated } from "@/lib/catalog";
+import { ApiError, type Paginated } from "@/shared/lib/api";
 import {
-  ORDER_STATUS_LABELS,
-  SELLER_STATUS_TRANSITIONS,
-  deliveryFeeFor,
   deliverySettingsKey,
-  fetchDeliverySettings,
-  fetchOrder,
-  fetchOrders,
-  fetchSellerOrders,
   orderKey,
   ordersPageKey,
-  placeOrder,
   sellerOrdersPageKey,
-  sellerStatusActionLabel,
-  sellerStatusTransitions,
-  updateSellerOrderStatus,
   useDeliverySettings,
   useOrder,
   useOrders,
   usePlaceOrder,
   useSellerOrders,
   useUpdateSellerOrderStatus,
-  type DeliverySettings,
-  type Order,
-  type SellerOrder,
-} from "@/lib/orders";
+} from "./hooks";
+import type { DeliverySettings, Order, SellerOrder } from "./types";
 import {
   createTestQueryClient,
   jsonResponse,
   mockFetch,
-} from "@/test-utils";
+} from "@/test/utils";
 
 const order: Order = {
   id: 12,
@@ -96,175 +82,6 @@ function wrapperFor() {
 
 afterEach(() => {
   vi.unstubAllGlobals();
-});
-
-describe("orders API functions", () => {
-  it("only adds a page param past page 1", async () => {
-    const fetchMock = mockFetch((url) =>
-      url.startsWith("/api/orders")
-        ? jsonResponse(page([order]))
-        : undefined,
-    );
-
-    await fetchOrders();
-    await fetchOrders(1);
-    await fetchOrders(2);
-
-    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
-      "/api/orders",
-      "/api/orders",
-      "/api/orders?page=2",
-    ]);
-  });
-
-  it("fetches a single order by id", async () => {
-    const fetchMock = mockFetch((url) =>
-      url === "/api/orders/12" ? jsonResponse(order) : undefined,
-    );
-
-    await expect(fetchOrder(12)).resolves.toEqual(order);
-    expect(fetchMock.mock.calls[0][0]).toBe("/api/orders/12");
-  });
-
-  it("posts the order as JSON", async () => {
-    const fetchMock = mockFetch((url) =>
-      url === "/api/orders" ? jsonResponse(order, 201) : undefined,
-    );
-    const input = {
-      items: [{ product_id: 3, quantity: 2 }],
-      shipping_name: "Asha Rao",
-      shipping_phone: "9876543210",
-      shipping_address: "12 MG Road, Bengaluru 560001",
-    };
-
-    await expect(placeOrder(input)).resolves.toEqual(order);
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe("/api/orders");
-    expect(init?.method).toBe("POST");
-    expect((init?.headers as Headers).get("Content-Type")).toBe(
-      "application/json",
-    );
-    expect(JSON.parse(init?.body as string)).toEqual(input);
-  });
-
-  it("estimates the fee from the server's delivery settings", () => {
-    expect(deliveryFeeFor(0, settings)).toBe(40);
-    expect(deliveryFeeFor(499.99, settings)).toBe(40);
-  });
-
-  it("waives the fee from the threshold up", () => {
-    expect(deliveryFeeFor(500, settings)).toBe(0);
-    expect(deliveryFeeFor(900, settings)).toBe(0);
-  });
-
-  it("charges the fee when no threshold is configured", () => {
-    expect(
-      deliveryFeeFor(1000, { ...settings, free_delivery_above: null }),
-    ).toBe(40);
-  });
-
-  it("charges nothing when the configured fee is zero", () => {
-    expect(
-      deliveryFeeFor(120, { delivery_fee: "0.00", free_delivery_above: null }),
-    ).toBe(0);
-  });
-
-  it("uses a custom fee and threshold", () => {
-    const custom: DeliverySettings = {
-      delivery_fee: "25.50",
-      free_delivery_above: "1000.00",
-    };
-    expect(deliveryFeeFor(999.99, custom)).toBe(25.5);
-    expect(deliveryFeeFor(1000, custom)).toBe(0);
-  });
-
-  it("compares float-prone subtotals to the threshold in paise", () => {
-    const custom: DeliverySettings = {
-      delivery_fee: "40.00",
-      free_delivery_above: "99.95",
-    };
-    expect(deliveryFeeFor(19.99 * 5, custom)).toBe(0);
-    expect(deliveryFeeFor(99.94, custom)).toBe(40);
-  });
-
-  it("fetches the public delivery settings", async () => {
-    const fetchMock = mockFetch((url) =>
-      url === "/api/delivery-settings" ? jsonResponse(settings) : undefined,
-    );
-
-    await expect(fetchDeliverySettings()).resolves.toEqual(settings);
-    expect(fetchMock.mock.calls[0][0]).toBe("/api/delivery-settings");
-  });
-
-  it("fetches seller orders with status and page params", async () => {
-    const fetchMock = mockFetch((url) =>
-      url.startsWith("/api/seller/orders")
-        ? jsonResponse(page([sellerOrder]))
-        : undefined,
-    );
-
-    await expect(fetchSellerOrders()).resolves.toEqual(page([sellerOrder]));
-    await fetchSellerOrders({ status: "pending", page: 2 });
-    await fetchSellerOrders({ status: "not-a-status", page: 1 });
-
-    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
-      "/api/seller/orders",
-      "/api/seller/orders?status=pending&page=2",
-      "/api/seller/orders",
-    ]);
-  });
-
-  it("posts a seller order status update as JSON", async () => {
-    const confirmed = {
-      ...sellerOrder,
-      status: "confirmed",
-      status_display: "Confirmed",
-    };
-    const fetchMock = mockFetch((url, init) =>
-      url === "/api/seller/orders/12/status/" && init?.method === "POST"
-        ? jsonResponse(confirmed)
-        : undefined,
-    );
-
-    await expect(updateSellerOrderStatus(12, "confirmed")).resolves.toEqual(
-      confirmed,
-    );
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe("/api/seller/orders/12/status/");
-    expect(init?.method).toBe("POST");
-    expect((init?.headers as Headers).get("Content-Type")).toBe(
-      "application/json",
-    );
-    expect(JSON.parse(init?.body as string)).toEqual({ status: "confirmed" });
-  });
-
-  it("describes the legal seller status transitions and labels", () => {
-    expect(SELLER_STATUS_TRANSITIONS.pending).toEqual([
-      "confirmed",
-      "cancelled",
-    ]);
-    expect(sellerStatusTransitions("pending")).toEqual([
-      "confirmed",
-      "cancelled",
-    ]);
-    expect(sellerStatusTransitions("confirmed")).toEqual([
-      "shipped",
-      "cancelled",
-    ]);
-    expect(sellerStatusTransitions("shipped")).toEqual(["delivered"]);
-    expect(sellerStatusTransitions("delivered")).toEqual([]);
-    expect(sellerStatusTransitions("cancelled")).toEqual([]);
-    expect(sellerStatusTransitions("bogus")).toEqual([]);
-    expect(ORDER_STATUS_LABELS.shipped).toBe("Shipped");
-    expect(sellerStatusActionLabel("pending", "confirmed")).toBe("Confirm");
-    expect(sellerStatusActionLabel("confirmed", "shipped")).toBe(
-      "Mark shipped",
-    );
-    expect(sellerStatusActionLabel("shipped", "delivered")).toBe(
-      "Mark delivered",
-    );
-    expect(sellerStatusActionLabel("pending", "cancelled")).toBe("Cancel");
-  });
 });
 
 describe("orders hooks", () => {

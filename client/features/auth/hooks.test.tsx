@@ -2,8 +2,8 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { meKey, useLogin, useLogout, useMe, useRegister } from "@/features/auth/hooks";
-import type { User } from "@/features/auth/types";
+import { meKey, useLogin, useLogout, useMe, useRegister } from "./hooks";
+import type { User } from "./types";
 import { createTestQueryClient, jsonResponse, mockFetch, noContentResponse } from "@/test/utils";
 
 const user: User = {
