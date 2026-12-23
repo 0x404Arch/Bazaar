@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { AccountView } from "@/components/account-view";
+import { AccountView } from "@/features/auth/components/account-view";
 
 export const metadata: Metadata = {
   title: "Account · Bazaar",

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { BecomeSellerView } from "@/components/become-seller-view";
+import { BecomeSellerView } from "@/features/auth/components/become-seller-view";
 
 export const metadata: Metadata = {
   title: "Become a Seller · Bazaar",

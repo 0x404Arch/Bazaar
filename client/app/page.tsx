@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { HomeView } from "@/components/home-view";
+import { HomeView } from "@/features/products/components/home-view";
 
 export const metadata: Metadata = {
   title: "Bazaar — Local Markets. Online.",

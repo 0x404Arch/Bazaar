@@ -1,12 +1,6 @@
 import type { Metadata } from "next";
-import { RegisterForm } from "@/components/auth/register-form";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { RegisterForm } from "@/features/auth/components/register-form";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/components/ui/card";
 
 export const metadata: Metadata = {
   title: "Create account · Bazaar",
