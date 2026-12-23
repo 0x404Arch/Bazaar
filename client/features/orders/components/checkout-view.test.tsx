@@ -6,17 +6,13 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CartView } from "@/components/cart-view";
-import { CheckoutView } from "@/components/checkout-view";
-import type { User } from "@/lib/auth";
-import { useCartStore, type CartItem } from "@/lib/cart";
-import type { DeliverySettings, Order } from "@/lib/orders";
-import {
-  jsonResponse,
-  mockAnonymousSession,
-  mockFetch,
-  renderWithClient,
-} from "@/test-utils";
+import { CartView } from "@/features/cart/components/cart-view";
+import { CheckoutView } from "./checkout-view";
+import type { User } from "@/features/auth/types";
+import { useCartStore } from "@/features/cart/store";
+import type { CartItem } from "@/features/cart/types";
+import type { DeliverySettings, Order } from "@/features/orders/types";
+import { jsonResponse, mockAnonymousSession, mockFetch, renderWithClient } from "@/test/utils";
 
 const { routerMock } = vi.hoisted(() => ({
   routerMock: { replace: vi.fn(), push: vi.fn() },

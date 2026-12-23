@@ -1,6 +1,13 @@
 // // Same-origin API fetch wrapper; Next.js forwards requests to Django, with auth handled via httpOnly cookies.
 // Auth tokens live only in httpOnly cookies, so nothing here touches storage or headers.
 
+export type Paginated<T> = {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: T[];
+};
+
 const AUTH_PATHS = new Set([
   "/api/auth/login",
   "/api/auth/register",

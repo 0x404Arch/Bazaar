@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { ProductsView } from "@/components/products-view";
+import { ProductsView } from "@/features/products/components/products-view";
 
 export const metadata: Metadata = {
   title: "Products · Bazaar",

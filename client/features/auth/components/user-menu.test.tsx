@@ -1,14 +1,8 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AccountView } from "@/components/account-view";
-import { UserMenu } from "@/components/user-menu";
-import {
-  jsonResponse,
-  mockAnonymousSession,
-  mockFetch,
-  noContentResponse,
-  renderWithClient,
-} from "@/test-utils";
+import { AccountView } from "./account-view";
+import { UserMenu } from "./user-menu";
+import { jsonResponse, mockAnonymousSession, mockFetch, noContentResponse, renderWithClient } from "@/test/utils";
 
 const { routerMock } = vi.hoisted(() => ({
   routerMock: { replace: vi.fn(), push: vi.fn(), refresh: vi.fn() },

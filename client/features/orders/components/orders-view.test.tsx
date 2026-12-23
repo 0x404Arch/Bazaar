@@ -1,15 +1,10 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { OrdersView } from "@/components/orders-view";
-import type { User } from "@/lib/auth";
-import type { Paginated } from "@/lib/catalog";
-import type { Order } from "@/lib/orders";
-import {
-  jsonResponse,
-  mockAnonymousSession,
-  mockFetch,
-  renderWithClient,
-} from "@/test-utils";
+import { OrdersView } from "./orders-view";
+import type { User } from "@/features/auth/types";
+import type { Paginated } from "@/shared/lib/api";
+import type { Order } from "@/features/orders/types";
+import { jsonResponse, mockAnonymousSession, mockFetch, renderWithClient } from "@/test/utils";
 
 const { routerMock, searchParamsMock } = vi.hoisted(() => ({
   routerMock: { replace: vi.fn(), push: vi.fn() },

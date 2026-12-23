@@ -1,9 +1,9 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ProductDetail } from "@/components/product-detail";
-import { useCartStore } from "@/lib/cart";
-import type { Product } from "@/lib/catalog";
-import { jsonResponse, mockFetch, renderWithClient } from "@/test-utils";
+import { ProductDetail } from "./product-detail";
+import { useCartStore } from "@/features/cart/store";
+import type { Product } from "@/features/products/types";
+import { jsonResponse, mockFetch, renderWithClient } from "@/test/utils";
 
 const { paramsMock, routerMock } = vi.hoisted(() => ({
   paramsMock: { id: "7" },

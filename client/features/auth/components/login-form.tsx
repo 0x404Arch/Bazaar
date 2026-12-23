@@ -4,14 +4,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { Eye, EyeOff } from "lucide-react";
-import {
-  parseAuthError,
-  type AuthFormErrors,
-} from "@/components/auth/form-errors";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { useLogin, useMe } from "@/lib/auth";
+import { parseAuthError, type AuthFormErrors } from "@/features/auth/form-errors";
+import { Button } from "@/shared/components/ui/button";
+import { Input } from "@/shared/components/ui/input";
+import { Label } from "@/shared/components/ui/label";
+import { useLogin, useMe } from "@/features/auth/hooks";
 
 export function LoginForm() {
   const router = useRouter();

@@ -1,13 +1,8 @@
 import { screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BecomeSellerView } from "@/components/become-seller-view";
-import type { User } from "@/lib/auth";
-import {
-  jsonResponse,
-  mockAnonymousSession,
-  mockFetch,
-  renderWithClient,
-} from "@/test-utils";
+import { BecomeSellerView } from "./become-seller-view";
+import type { User } from "@/features/auth/types";
+import { jsonResponse, mockAnonymousSession, mockFetch, renderWithClient } from "@/test/utils";
 
 const user: User = {
   id: 1,

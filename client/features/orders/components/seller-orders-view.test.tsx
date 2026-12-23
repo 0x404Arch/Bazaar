@@ -1,15 +1,10 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SellerOrdersView } from "@/components/seller-orders-view";
-import type { User } from "@/lib/auth";
-import type { Paginated } from "@/lib/catalog";
-import type { SellerOrder } from "@/lib/orders";
-import {
-  jsonResponse,
-  mockAnonymousSession,
-  mockFetch,
-  renderWithClient,
-} from "@/test-utils";
+import { SellerOrdersView } from "./seller-orders-view";
+import type { User } from "@/features/auth/types";
+import type { Paginated } from "@/shared/lib/api";
+import type { SellerOrder } from "@/features/orders/types";
+import { jsonResponse, mockAnonymousSession, mockFetch, renderWithClient } from "@/test/utils";
 
 const seller: User = {
   id: 2,

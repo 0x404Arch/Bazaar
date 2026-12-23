@@ -2,9 +2,9 @@
 
 import { ShoppingCart } from "lucide-react";
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
-import { useCartCount } from "@/lib/cart";
-import { useHydrated } from "@/lib/use-hydrated";
+import { Button } from "@/shared/components/ui/button";
+import { useCartCount } from "@/features/cart/store";
+import { useHydrated } from "@/shared/hooks/use-hydrated";
 
 export function CartButton() {
   const hydrated = useHydrated();

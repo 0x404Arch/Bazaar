@@ -3,11 +3,12 @@
 import { ImageIcon, Minus, Plus, ShoppingCart } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { useCartStore } from "@/lib/cart";
-import { formatPrice, type Product } from "@/lib/catalog";
-import { useHydrated } from "@/lib/use-hydrated";
+import { Badge } from "@/shared/components/ui/badge";
+import { Button } from "@/shared/components/ui/button";
+import { useCartStore } from "@/features/cart/store";
+import { formatPrice } from "@/shared/lib/format";
+import type { Product } from "@/features/products/types";
+import { useHydrated } from "@/shared/hooks/use-hydrated";
 
 export function ProductCard({
   product,

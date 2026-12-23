@@ -1,8 +1,9 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { HomeView } from "@/components/home-view";
-import type { Category, Paginated, Product } from "@/lib/catalog";
-import { jsonResponse, mockFetch, renderWithClient } from "@/test-utils";
+import { HomeView } from "./home-view";
+import type { Category, Product } from "@/features/products/types";
+import type { Paginated } from "@/shared/lib/api";
+import { jsonResponse, mockFetch, renderWithClient } from "@/test/utils";
 
 const categories: Category[] = [
   { id: 1, name: "Fresh Produce", slug: "fresh-produce", product_count: 2 },

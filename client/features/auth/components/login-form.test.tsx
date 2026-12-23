@@ -1,13 +1,8 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LoginForm } from "@/components/auth/login-form";
-import type { User } from "@/lib/auth";
-import {
-  jsonResponse,
-  mockAnonymousSession,
-  mockFetch,
-  renderWithClient,
-} from "@/test-utils";
+import { LoginForm } from "./login-form";
+import type { User } from "@/features/auth/types";
+import { jsonResponse, mockAnonymousSession, mockFetch, renderWithClient } from "@/test/utils";
 
 const { routerMock } = vi.hoisted(() => ({
   routerMock: { replace: vi.fn(), push: vi.fn(), refresh: vi.fn() },

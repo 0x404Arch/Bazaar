@@ -13,22 +13,14 @@ import {
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
-import {
-  useCartCount,
-  useCartItems,
-  useCartStore,
-  useCartSubtotal,
-  type CartItem,
-} from "@/lib/cart";
-import { formatPrice } from "@/lib/catalog";
-import {
-  deliveryFeeFor,
-  meetsFreeDelivery,
-  useDeliverySettings,
-} from "@/lib/orders";
-import { useHydrated } from "@/lib/use-hydrated";
-import { cn } from "@/lib/utils";
+import { Button } from "@/shared/components/ui/button";
+import { useCartCount, useCartItems, useCartStore, useCartSubtotal } from "@/features/cart/store";
+import type { CartItem } from "@/features/cart/types";
+import { formatPrice } from "@/shared/lib/format";
+import { deliveryFeeFor, meetsFreeDelivery } from "@/features/orders/utils";
+import { useDeliverySettings } from "@/features/orders/hooks";
+import { useHydrated } from "@/shared/hooks/use-hydrated";
+import { cn } from "@/shared/lib/utils";
 
 function lineTotal(item: CartItem): number {
   return Number(item.price) * item.quantity;

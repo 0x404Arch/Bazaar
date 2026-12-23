@@ -5,17 +5,14 @@ import Image from "next/image";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { ApiError } from "@/lib/api";
-import { useMe } from "@/lib/auth";
-import { formatPrice } from "@/lib/catalog";
-import {
-  formatOrderDate,
-  orderStatusVariant,
-  useOrder,
-} from "@/lib/orders";
-import { useHydrated } from "@/lib/use-hydrated";
+import { Badge } from "@/shared/components/ui/badge";
+import { Button } from "@/shared/components/ui/button";
+import { ApiError } from "@/shared/lib/api";
+import { useMe } from "@/features/auth/hooks";
+import { formatPrice } from "@/shared/lib/format";
+import { formatOrderDate, orderStatusVariant } from "@/features/orders/utils";
+import { useOrder } from "@/features/orders/hooks";
+import { useHydrated } from "@/shared/hooks/use-hydrated";
 
 export function OrderDetailSkeleton() {
   return (

@@ -1,4 +1,4 @@
-import { SellerNav } from "@/components/seller-nav";
+import { SellerNav } from "./_components/seller-nav";
 
 export default function SellerLayout({ children }: LayoutProps<"/seller">) {
   return (

@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useMe } from "@/lib/auth";
-import { cn } from "@/lib/utils";
+import { useMe } from "@/features/auth/hooks";
+import { cn } from "@/shared/lib/utils";
 
 const sellerLinks = [
   { href: "/seller/products", label: "My products" },

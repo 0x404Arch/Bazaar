@@ -12,10 +12,10 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Popover } from "radix-ui";
 import { useState, type ReactNode } from "react";
-import { ProductCard } from "@/components/product-card";
-import { Button } from "@/components/ui/button";
-import { ApiError } from "@/lib/api";
-import { useCategories, useProducts } from "@/lib/catalog";
+import { ProductCard } from "./product-card";
+import { Button } from "@/shared/components/ui/button";
+import { ApiError } from "@/shared/lib/api";
+import { useCategories, useProducts } from "@/features/products/hooks";
 
 const PAGE_SIZE = 20;
 

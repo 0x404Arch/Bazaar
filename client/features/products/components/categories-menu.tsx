@@ -3,7 +3,7 @@
 import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { DropdownMenu } from "radix-ui";
-import { useCategories } from "@/lib/catalog";
+import { useCategories } from "@/features/products/hooks";
 
 const menuItemClass =
   "flex cursor-pointer items-center rounded-md px-2 py-1.5 text-sm outline-none data-highlighted:bg-muted";

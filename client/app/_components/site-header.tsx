@@ -1,11 +1,11 @@
 import { Search, ShoppingBag } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
-import { CartButton } from "@/components/cart-button";
-import { CategoriesMenu } from "@/components/categories-menu";
-import { NavLinks, NavLinksWithPath } from "@/components/nav-links";
-import { Input } from "@/components/ui/input";
-import { UserMenu } from "@/components/user-menu";
+import { CartButton } from "@/features/cart/components/cart-button";
+import { CategoriesMenu } from "@/features/products/components/categories-menu";
+import { NavLinks, NavLinksWithPath } from "./nav-links";
+import { Input } from "@/shared/components/ui/input";
+import { UserMenu } from "@/features/auth/components/user-menu";
 
 export function SiteHeader() {
   return (

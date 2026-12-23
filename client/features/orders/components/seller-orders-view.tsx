@@ -4,22 +4,14 @@ import { ImageIcon, PackageOpen } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
-import { SellerGate } from "@/components/seller-gate";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { ApiError } from "@/lib/api";
-import { formatPrice } from "@/lib/catalog";
-import {
-  ORDER_STATUS_OPTIONS,
-  formatOrderDate,
-  orderStatusVariant,
-  sellerStatusActionLabel,
-  sellerStatusTransitions,
-  useSellerOrders,
-  useUpdateSellerOrderStatus,
-  type OrderStatus,
-  type SellerOrder,
-} from "@/lib/orders";
+import { SellerGate } from "@/features/auth/components/seller-gate";
+import { Badge } from "@/shared/components/ui/badge";
+import { Button } from "@/shared/components/ui/button";
+import { ApiError } from "@/shared/lib/api";
+import { formatPrice } from "@/shared/lib/format";
+import { ORDER_STATUS_OPTIONS, formatOrderDate, orderStatusVariant, sellerStatusActionLabel, sellerStatusTransitions, type OrderStatus } from "@/features/orders/utils";
+import { useSellerOrders, useUpdateSellerOrderStatus } from "@/features/orders/hooks";
+import type { SellerOrder } from "@/features/orders/types";
 
 function statusErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {

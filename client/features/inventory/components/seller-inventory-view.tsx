@@ -4,18 +4,16 @@ import { ImageIcon } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { SellerGate } from "@/components/seller-gate";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { ApiError } from "@/lib/api";
-import {
-  formatPrice,
-  useMyProducts,
-  useUpdateStock,
-  type Product,
-} from "@/lib/catalog";
+import { SellerGate } from "@/features/auth/components/seller-gate";
+import { Badge } from "@/shared/components/ui/badge";
+import { Button } from "@/shared/components/ui/button";
+import { Input } from "@/shared/components/ui/input";
+import { Label } from "@/shared/components/ui/label";
+import { ApiError } from "@/shared/lib/api";
+import { formatPrice } from "@/shared/lib/format";
+import { useMyProducts } from "@/features/products/hooks";
+import { useUpdateStock } from "@/features/inventory/hooks";
+import type { Product } from "@/features/products/types";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;

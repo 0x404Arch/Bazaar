@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { SellerOrdersView } from "@/components/seller-orders-view";
+import { SellerOrdersView } from "@/features/orders/components/seller-orders-view";
 
 export const metadata: Metadata = {
   title: "Seller orders · Bazaar",

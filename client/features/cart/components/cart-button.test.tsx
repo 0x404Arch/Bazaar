@@ -1,8 +1,9 @@
 import { screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { CartButton } from "@/components/cart-button";
-import { CART_STORAGE_KEY, useCartStore, type CartItem } from "@/lib/cart";
-import { renderWithClient } from "@/test-utils";
+import { CartButton } from "./cart-button";
+import { CART_STORAGE_KEY, useCartStore } from "@/features/cart/store";
+import type { CartItem } from "@/features/cart/types";
+import { renderWithClient } from "@/test/utils";
 
 const apple: CartItem = {
   productId: 3,

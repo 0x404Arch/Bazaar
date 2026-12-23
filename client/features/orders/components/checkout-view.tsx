@@ -9,23 +9,16 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { ApiError } from "@/lib/api";
-import { useMe } from "@/lib/auth";
-import {
-  useCartItems,
-  useCartStore,
-  useCartSubtotal,
-} from "@/lib/cart";
-import { formatPrice } from "@/lib/catalog";
-import {
-  deliveryFeeFor,
-  useDeliverySettings,
-  usePlaceOrder,
-} from "@/lib/orders";
-import { useHydrated } from "@/lib/use-hydrated";
+import { Button } from "@/shared/components/ui/button";
+import { Input } from "@/shared/components/ui/input";
+import { Label } from "@/shared/components/ui/label";
+import { ApiError } from "@/shared/lib/api";
+import { useMe } from "@/features/auth/hooks";
+import { useCartItems, useCartStore, useCartSubtotal } from "@/features/cart/store";
+import { formatPrice } from "@/shared/lib/format";
+import { deliveryFeeFor } from "@/features/orders/utils";
+import { useDeliverySettings, usePlaceOrder } from "@/features/orders/hooks";
+import { useHydrated } from "@/shared/hooks/use-hydrated";
 
 type ShippingFields = {
   shipping_name: string;

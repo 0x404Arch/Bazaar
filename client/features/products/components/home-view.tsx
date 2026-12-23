@@ -19,11 +19,12 @@ import {
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { ProductCard } from "@/components/product-card";
-import { Button } from "@/components/ui/button";
-import { useCategories, useProducts, type Category } from "@/lib/catalog";
-import { categoryImage } from "@/lib/category-images";
-import { cn } from "@/lib/utils";
+import { ProductCard } from "./product-card";
+import { Button } from "@/shared/components/ui/button";
+import { useCategories, useProducts } from "@/features/products/hooks";
+import type { Category } from "@/features/products/types";
+import { categoryImage } from "@/features/products/category-images";
+import { cn } from "@/shared/lib/utils";
 
 const categoryIcons: Record<string, LucideIcon> = {
   "fresh-produce": Apple,

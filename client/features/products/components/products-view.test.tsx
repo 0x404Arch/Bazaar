@@ -1,8 +1,9 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ProductsView } from "@/components/products-view";
-import type { Category, Paginated, Product } from "@/lib/catalog";
-import { jsonResponse, mockFetch, renderWithClient } from "@/test-utils";
+import { ProductsView } from "./products-view";
+import type { Category, Product } from "@/features/products/types";
+import type { Paginated } from "@/shared/lib/api";
+import { jsonResponse, mockFetch, renderWithClient } from "@/test/utils";
 
 const { routerMock, searchParamsMock } = vi.hoisted(() => ({
   routerMock: { push: vi.fn(), replace: vi.fn() },

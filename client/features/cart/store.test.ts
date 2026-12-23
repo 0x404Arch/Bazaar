@@ -1,12 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import {
-  CART_STORAGE_KEY,
-  useCartCount,
-  useCartItems,
-  useCartStore,
-  useCartSubtotal,
-} from "@/lib/cart";
+import { CART_STORAGE_KEY, useCartCount, useCartItems, useCartStore, useCartSubtotal } from "@/features/cart/store";
 
 const apple = {
   productId: 3,

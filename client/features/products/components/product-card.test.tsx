@@ -1,9 +1,9 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ProductCard } from "@/components/product-card";
-import { useCartStore } from "@/lib/cart";
-import type { Product } from "@/lib/catalog";
-import { renderWithClient } from "@/test-utils";
+import { ProductCard } from "./product-card";
+import { useCartStore } from "@/features/cart/store";
+import type { Product } from "@/features/products/types";
+import { renderWithClient } from "@/test/utils";
 
 const product: Product = {
   id: 7,

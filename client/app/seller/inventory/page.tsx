@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { SellerInventoryView } from "@/components/seller-inventory-view";
+import { SellerInventoryView } from "@/features/inventory/components/seller-inventory-view";
 
 export const metadata: Metadata = {
   title: "Inventory · Bazaar",

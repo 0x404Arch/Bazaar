@@ -2,15 +2,9 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { useMe } from "@/lib/auth";
+import { Button } from "@/shared/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/components/ui/card";
+import { useMe } from "@/features/auth/hooks";
 
 /** Shows seller tools only to signed-in sellers; the API enforces roles too. */
 export function SellerGate({ children }: { children: ReactNode }) {

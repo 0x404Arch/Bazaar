@@ -1,8 +1,8 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SiteHeader } from "@/components/site-header";
-import { useCartStore } from "@/lib/cart";
-import { jsonResponse, mockFetch, renderWithClient } from "@/test-utils";
+import { SiteHeader } from "./site-header";
+import { useCartStore } from "@/features/cart/store";
+import { jsonResponse, mockFetch, renderWithClient } from "@/test/utils";
 
 const { pathname } = vi.hoisted(() => ({ pathname: { current: "/" } }));
 

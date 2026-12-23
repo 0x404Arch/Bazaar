@@ -4,17 +4,14 @@ import { PackageOpen } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { ApiError } from "@/lib/api";
-import { useMe } from "@/lib/auth";
-import { formatPrice } from "@/lib/catalog";
-import {
-  formatOrderDate,
-  orderStatusVariant,
-  useOrders,
-  type Order,
-} from "@/lib/orders";
+import { Badge } from "@/shared/components/ui/badge";
+import { Button } from "@/shared/components/ui/button";
+import { ApiError } from "@/shared/lib/api";
+import { useMe } from "@/features/auth/hooks";
+import { formatPrice } from "@/shared/lib/format";
+import { formatOrderDate, orderStatusVariant } from "@/features/orders/utils";
+import { useOrders } from "@/features/orders/hooks";
+import type { Order } from "@/features/orders/types";
 
 function parsePage(value: string | null): number {
   const page = Number.parseInt(value ?? "1", 10);

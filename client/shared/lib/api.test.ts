@@ -1,10 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, apiFetch, beginLogout, refreshSession } from "@/lib/api";
-import {
-  jsonResponse,
-  mockFetch,
-  noContentResponse,
-} from "@/test-utils";
+import { ApiError, apiFetch, beginLogout, refreshSession } from "@/shared/lib/api";
+import { jsonResponse, mockFetch, noContentResponse } from "@/test/utils";
 
 const user = { id: 1, username: "alice", email: "a@b.c" };
 

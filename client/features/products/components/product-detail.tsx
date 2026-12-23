@@ -22,11 +22,13 @@ import Image from "next/image";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useRef, useState, type KeyboardEvent } from "react";
-import { Button } from "@/components/ui/button";
-import { ApiError } from "@/lib/api";
-import { useCartStore } from "@/lib/cart";
-import { formatPrice, useProduct, type Product } from "@/lib/catalog";
-import { cn } from "@/lib/utils";
+import { Button } from "@/shared/components/ui/button";
+import { ApiError } from "@/shared/lib/api";
+import { useCartStore } from "@/features/cart/store";
+import { formatPrice } from "@/shared/lib/format";
+import { useProduct } from "@/features/products/hooks";
+import type { Product } from "@/features/products/types";
+import { cn } from "@/shared/lib/utils";
 
 const trustItems = [
   { icon: Leaf, label: "Fresh Quality" },

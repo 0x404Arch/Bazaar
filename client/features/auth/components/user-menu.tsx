@@ -4,7 +4,7 @@ import { ChevronDown, LogOut, Store, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { DropdownMenu } from "radix-ui";
-import { useLogout, useMe } from "@/lib/auth";
+import { useLogout, useMe } from "@/features/auth/hooks";
 
 const triggerClass =
   "flex items-center gap-1 rounded-full p-0.5 text-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50";

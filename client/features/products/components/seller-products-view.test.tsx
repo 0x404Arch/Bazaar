@@ -1,15 +1,10 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SellerProductsView } from "@/components/seller-products-view";
-import type { User } from "@/lib/auth";
-import type { Category, Paginated, Product } from "@/lib/catalog";
-import {
-  jsonResponse,
-  mockAnonymousSession,
-  mockFetch,
-  noContentResponse,
-  renderWithClient,
-} from "@/test-utils";
+import { SellerProductsView } from "./seller-products-view";
+import type { User } from "@/features/auth/types";
+import type { Category, Product } from "@/features/products/types";
+import type { Paginated } from "@/shared/lib/api";
+import { jsonResponse, mockAnonymousSession, mockFetch, noContentResponse, renderWithClient } from "@/test/utils";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/seller/products",

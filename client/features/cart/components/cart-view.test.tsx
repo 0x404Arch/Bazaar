@@ -1,9 +1,10 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CartView } from "@/components/cart-view";
-import { useCartStore, type CartItem } from "@/lib/cart";
-import type { DeliverySettings } from "@/lib/orders";
-import { jsonResponse, mockFetch, renderWithClient } from "@/test-utils";
+import { CartView } from "./cart-view";
+import { useCartStore } from "@/features/cart/store";
+import type { CartItem } from "@/features/cart/types";
+import type { DeliverySettings } from "@/features/orders/types";
+import { jsonResponse, mockFetch, renderWithClient } from "@/test/utils";
 
 const apple: CartItem = {
   productId: 3,

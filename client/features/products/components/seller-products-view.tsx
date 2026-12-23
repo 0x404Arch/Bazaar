@@ -3,29 +3,16 @@
 import { ImageIcon, Pencil, Trash2 } from "lucide-react";
 import Image from "next/image";
 import { useState, type ChangeEvent, type FormEvent } from "react";
-import { SellerGate } from "@/components/seller-gate";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { ApiError } from "@/lib/api";
-import {
-  formatPrice,
-  useCategories,
-  useCreateProduct,
-  useDeleteProduct,
-  useMyProducts,
-  useUpdateProduct,
-  type Product,
-  type ProductInput,
-} from "@/lib/catalog";
-import { cn } from "@/lib/utils";
+import { SellerGate } from "@/features/auth/components/seller-gate";
+import { Button } from "@/shared/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/components/ui/card";
+import { Input } from "@/shared/components/ui/input";
+import { Label } from "@/shared/components/ui/label";
+import { ApiError } from "@/shared/lib/api";
+import { formatPrice } from "@/shared/lib/format";
+import { useCategories, useCreateProduct, useDeleteProduct, useMyProducts, useUpdateProduct } from "@/features/products/hooks";
+import type { Product, ProductInput } from "@/features/products/types";
+import { cn } from "@/shared/lib/utils";
 
 type ProductField =
   | "name"

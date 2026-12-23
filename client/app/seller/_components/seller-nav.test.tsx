@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SellerNav } from "@/components/seller-nav";
-import { jsonResponse, mockFetch, renderWithClient } from "@/test-utils";
+import { SellerNav } from "./seller-nav";
+import { jsonResponse, mockFetch, renderWithClient } from "@/test/utils";
 
 const { pathname } = vi.hoisted(() => ({ pathname: { current: "/" } }));
 
