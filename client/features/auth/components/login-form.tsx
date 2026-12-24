@@ -12,7 +12,7 @@ import { useLogin, useMe } from "@/features/auth/hooks";
 
 export function LoginForm() {
   const router = useRouter();
-  const { data: user } = useMe();
+  const { data: user, isPending: sessionPending } = useMe();
   const login = useLogin();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -50,6 +50,25 @@ export function LoginForm() {
       { onError: (error) => setErrors(parseAuthError(error)) },
     );
   };
+
+  if (sessionPending) {
+    return (
+      <div className="flex flex-col gap-4" aria-busy="true">
+        <div className="flex flex-col gap-2">
+          <div className="h-4 w-20 animate-pulse rounded bg-muted" />
+          <div className="h-9 w-full animate-pulse rounded-lg bg-muted" />
+        </div>
+        <div className="flex flex-col gap-2">
+          <div className="h-4 w-20 animate-pulse rounded bg-muted" />
+          <div className="h-9 w-full animate-pulse rounded-lg bg-muted" />
+        </div>
+        <div className="h-10 w-full animate-pulse rounded-lg bg-muted" />
+        <span role="status" className="sr-only">
+          Loading your session…
+        </span>
+      </div>
+    );
+  }
 
   return (
     <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">

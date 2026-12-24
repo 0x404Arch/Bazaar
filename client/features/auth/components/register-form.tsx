@@ -12,7 +12,7 @@ import { useMe, useRegister } from "@/features/auth/hooks";
 
 export function RegisterForm() {
   const router = useRouter();
-  const { data: user } = useMe();
+  const { data: user, isPending: sessionPending } = useMe();
   const register = useRegister();
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
@@ -58,6 +58,23 @@ export function RegisterForm() {
       { onError: (error) => setErrors(parseAuthError(error)) },
     );
   };
+
+  if (sessionPending) {
+    return (
+      <div className="flex flex-col gap-4" aria-busy="true">
+        {Array.from({ length: 3 }, (_, index) => (
+          <div key={index} className="flex flex-col gap-2">
+            <div className="h-4 w-20 animate-pulse rounded bg-muted" />
+            <div className="h-9 w-full animate-pulse rounded-lg bg-muted" />
+          </div>
+        ))}
+        <div className="h-10 w-full animate-pulse rounded-lg bg-muted" />
+        <span role="status" className="sr-only">
+          Loading your session…
+        </span>
+      </div>
+    );
+  }
 
   return (
     <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">

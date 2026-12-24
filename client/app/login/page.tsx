@@ -8,10 +8,16 @@ export const metadata: Metadata = {
 
 export default function LoginPage() {
   return (
-    <main className="flex flex-1 items-center justify-center px-4 py-12">
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="flex flex-1 items-center justify-center px-4 py-12 outline-none"
+    >
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <CardTitle className="text-xl">Welcome back</CardTitle>
+          <CardTitle asChild className="text-xl">
+            <h1>Welcome back</h1>
+          </CardTitle>
           <CardDescription>Sign in to your Bazaar account.</CardDescription>
         </CardHeader>
         <CardContent>

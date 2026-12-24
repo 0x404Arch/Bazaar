@@ -35,7 +35,9 @@ function OrdersSkeleton() {
           className="h-32 animate-pulse rounded-2xl bg-muted"
         />
       ))}
-      <span className="sr-only">Loading orders…</span>
+      <span role="status" className="sr-only">
+        Loading orders…
+      </span>
     </div>
   );
 }
@@ -60,6 +62,7 @@ export function OrdersView() {
   if (me.isPending) {
     return (
       <div className="flex flex-col gap-6">
+        <h1 className="sr-only">Loading orders</h1>
         <div className="h-8 w-40 animate-pulse rounded bg-muted" />
         <OrdersSkeleton />
       </div>

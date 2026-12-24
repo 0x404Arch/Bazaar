@@ -6,11 +6,7 @@ import { myProductsPageKey } from "@/features/products/hooks";
 import type { Product } from "@/features/products/types";
 import type { Paginated } from "@/shared/lib/api";
 import { useUpdateStock } from "./hooks";
-import {
-  createTestQueryClient,
-  jsonResponse,
-  mockFetch,
-} from "@/test/utils";
+import { createTestQueryClient, jsonResponse, mockFetch } from "@/test/utils";
 
 const product: Product = {
   id: 7,

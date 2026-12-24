@@ -38,9 +38,9 @@ const categoryIcons: Record<string, LucideIcon> = {
 
 const trustItems = [
   { icon: Truck, label: "Fast & Reliable Delivery" },
-  { icon: ShieldCheck, label: "Secure Payments (UPI, Cards, COD)" },
+  { icon: ShieldCheck, label: "Secure Checkout · Cash on Delivery" },
   { icon: Handshake, label: "Support Local Businesses" },
-  { icon: Headset, label: "24/7 Customer Support" },
+  { icon: Headset, label: "Help & Contact" },
 ];
 
 const promos = [
@@ -67,7 +67,7 @@ const gridClass =
   "grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6";
 
 const tileClass =
-  "group flex flex-col items-center gap-2 rounded-xl p-2 text-center outline-none transition-colors hover:bg-primary/5 focus-visible:ring-3 focus-visible:ring-ring/50";
+  "group flex flex-col items-center gap-2 rounded-xl p-2 text-center outline-none transition-colors hover:bg-primary/5 focus-visible:ring-3 focus-visible:ring-ring";
 
 const tileIconClass =
   "flex size-14 items-center justify-center overflow-hidden rounded-2xl bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground";
@@ -114,7 +114,7 @@ function Hero() {
         <Button
           asChild
           size="lg"
-          className="h-12 rounded-full px-7 text-base font-semibold shadow-lg shadow-primary/25 md:mt-2 md:border-2 md:border-white md:px-6 md:shadow-primary/40 md:hover:scale-105 md:hover:bg-primary/90"
+          className="h-12 rounded-full px-7 text-base font-semibold shadow-lg shadow-primary/25 md:mt-2 md:border-2 md:border-white md:px-6 md:shadow-primary/40 md:hover:scale-105 md:hover:bg-primary/95"
         >
           <Link
             href="/products"
@@ -173,7 +173,7 @@ function CategoryStrip() {
 
           {categories.isPending ? (
             <div
-              className="grid flex-1 grid-cols-4 gap-3 sm:grid-cols-5 lg:grid-cols-8"
+              className="grid flex-1 grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-8"
               aria-busy="true"
             >
               {Array.from({ length: 8 }, (_, index) => (
@@ -185,7 +185,9 @@ function CategoryStrip() {
                   <div className="h-3 w-14 animate-pulse rounded bg-muted" />
                 </div>
               ))}
-              <span className="sr-only">Loading categories…</span>
+              <span role="status" className="sr-only">
+                Loading categories…
+              </span>
             </div>
           ) : categories.isError ? (
             <div className="flex flex-1 flex-wrap items-center gap-2 text-sm text-muted-foreground">
@@ -195,7 +197,7 @@ function CategoryStrip() {
               </Button>
             </div>
           ) : (
-            <div className="grid flex-1 grid-cols-4 gap-3 sm:grid-cols-5 lg:grid-cols-8">
+            <div className="grid flex-1 grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-8">
               {categories.data.map((category) => (
                 <CategoryTile key={category.id} category={category} />
               ))}
@@ -255,7 +257,9 @@ function TopPicks() {
                 className="aspect-3/4 animate-pulse rounded-2xl bg-muted"
               />
             ))}
-            <span className="sr-only">Loading products…</span>
+            <span role="status" className="sr-only">
+              Loading products…
+            </span>
           </div>
         ) : products.isError ? (
           <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">

@@ -15,7 +15,9 @@ export function SellerGate({ children }: { children: ReactNode }) {
       <div className="flex flex-col gap-3" aria-busy="true">
         <div className="h-20 animate-pulse rounded-xl bg-muted" />
         <div className="h-20 animate-pulse rounded-xl bg-muted" />
-        <span className="sr-only">Loading your seller account…</span>
+        <span role="status" className="sr-only">
+          Loading your seller account…
+        </span>
       </div>
     );
   }
@@ -24,7 +26,9 @@ export function SellerGate({ children }: { children: ReactNode }) {
     return (
       <Card>
         <CardHeader>
-          <CardTitle>Could not load your account</CardTitle>
+          <CardTitle asChild>
+            <h2>Could not load your account</h2>
+          </CardTitle>
           <CardDescription>
             Check your connection and try again.
           </CardDescription>
@@ -42,7 +46,9 @@ export function SellerGate({ children }: { children: ReactNode }) {
     return (
       <Card>
         <CardHeader>
-          <CardTitle>Sign in to use seller tools</CardTitle>
+          <CardTitle asChild>
+            <h2>Sign in to use seller tools</h2>
+          </CardTitle>
           <CardDescription>
             Seller tools are available to signed-in sellers.
           </CardDescription>
@@ -63,7 +69,9 @@ export function SellerGate({ children }: { children: ReactNode }) {
     return (
       <Card>
         <CardHeader>
-          <CardTitle>Only sellers can use seller tools</CardTitle>
+          <CardTitle asChild>
+            <h2>Only sellers can use seller tools</h2>
+          </CardTitle>
           <CardDescription>
             Your account is set up as a buyer. An admin enables seller access
             for people who want to sell on Bazaar.

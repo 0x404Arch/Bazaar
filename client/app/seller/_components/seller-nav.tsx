@@ -14,7 +14,26 @@ const sellerLinks = [
 /** Seller section links; hidden for non-sellers so the gate stays the only prompt. */
 export function SellerNav() {
   const pathname = usePathname();
-  const { data: user } = useMe();
+  const { data: user, isPending } = useMe();
+
+  if (isPending) {
+    return (
+      <div
+        aria-busy="true"
+        className="flex flex-wrap items-center gap-2 rounded-2xl bg-card p-2 ring-1 ring-foreground/10"
+      >
+        {sellerLinks.map((link) => (
+          <div
+            key={link.href}
+            className="h-8 w-24 animate-pulse rounded-lg bg-muted"
+          />
+        ))}
+        <span role="status" className="sr-only">
+          Loading seller tools…
+        </span>
+      </div>
+    );
+  }
 
   if (!user?.is_seller) {
     return null;
@@ -34,7 +53,7 @@ export function SellerNav() {
             href={link.href}
             aria-current={isActive ? "page" : undefined}
             className={cn(
-              "rounded-lg px-3 py-1.5 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
+              "rounded-lg px-3 py-1.5 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring",
               isActive
                 ? "bg-primary text-primary-foreground"
                 : "text-foreground hover:bg-muted hover:text-primary",

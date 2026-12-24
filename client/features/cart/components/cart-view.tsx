@@ -29,12 +29,15 @@ function lineTotal(item: CartItem): number {
 function CartSkeleton() {
   return (
     <div className="flex flex-col gap-6" aria-busy="true">
+      <h1 className="sr-only">Your cart</h1>
       <div className="h-8 w-48 animate-pulse rounded bg-muted" />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="h-64 animate-pulse rounded-2xl bg-muted" />
         <div className="h-64 animate-pulse rounded-2xl bg-muted" />
       </div>
-      <span className="sr-only">Loading your cart…</span>
+      <span role="status" className="sr-only">
+        Loading your cart…
+      </span>
     </div>
   );
 }
@@ -81,7 +84,7 @@ function CartRow({ item }: { item: CartItem }) {
           )}
         </div>
         <div className="min-w-0">
-          <h2 className="text-base font-semibold leading-snug">
+          <h2 className="break-words text-base font-semibold leading-snug">
             <Link
               href={`/products/${item.productId}`}
               className="outline-none hover:text-primary focus-visible:underline"
@@ -192,7 +195,7 @@ export function CartView() {
   const total = subtotal + deliveryFee;
   const freeDeliveryPromise =
     threshold !== null
-      ? `Free delivery on orders above ${formatPrice(threshold)}`
+      ? `Free delivery on orders at or above ${formatPrice(threshold)}`
       : Number(settings.data.delivery_fee) === 0
         ? "Free delivery on every order"
         : null;
@@ -285,7 +288,7 @@ export function CartView() {
 
             {threshold !== null && meetsFreeDelivery(subtotal, threshold) ? (
               <p className="text-center text-xs text-muted-foreground">
-                Delivery is free on orders above {formatPrice(threshold)}.
+                Delivery is free on orders at or above {formatPrice(threshold)}.
               </p>
             ) : null}
           </div>

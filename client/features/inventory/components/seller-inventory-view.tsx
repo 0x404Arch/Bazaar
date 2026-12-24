@@ -181,7 +181,9 @@ function InventorySkeleton() {
           className="h-20 animate-pulse rounded-2xl bg-muted"
         />
       ))}
-      <span className="sr-only">Loading your inventory…</span>
+      <span role="status" className="sr-only">
+        Loading your inventory…
+      </span>
     </div>
   );
 }

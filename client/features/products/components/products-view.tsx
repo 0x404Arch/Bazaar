@@ -20,7 +20,7 @@ import { useCategories, useProducts } from "@/features/products/hooks";
 const PAGE_SIZE = 20;
 
 const gridClass =
-  "grid grid-cols-2 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
+  "grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-4";
 
 const orderingOptions = [
   { value: "", label: "Newest" },
@@ -247,7 +247,9 @@ export function ProductsView() {
                 className="h-4 w-32 animate-pulse rounded bg-muted"
               />
             ))}
-            <span className="sr-only">Loading categories…</span>
+            <span role="status" className="sr-only">
+              Loading categories…
+            </span>
           </div>
         ) : categories.isError ? (
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -328,7 +330,7 @@ export function ProductsView() {
             collapsible ? "" : "mt-2"
           }`}
         >
-          No ratings yet. Reviews are coming soon.
+          No ratings yet.
         </p>
       </FilterSection>
     </div>
@@ -341,7 +343,7 @@ export function ProductsView() {
     : 0;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6 pb-20 md:pb-0">
       <section
         aria-labelledby="products-heading"
         className="relative isolate overflow-hidden rounded-3xl bg-primary/10"
@@ -427,7 +429,7 @@ export function ProductsView() {
 
           {seller ? (
             <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="inline-flex items-center rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
+              <span className="inline-flex items-center rounded-full bg-primary/5 px-3 py-1 text-xs font-medium text-primary">
                 Seller: {seller}
               </span>
               <Link
@@ -440,13 +442,13 @@ export function ProductsView() {
             </div>
           ) : null}
 
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             {products.data && products.data.results.length > 0 ? (
               <p className="whitespace-nowrap text-sm text-muted-foreground">
                 Showing {from}–{to} of {total} products
               </p>
             ) : null}
-            <div className="relative ml-auto hidden h-9 shrink-0 items-center gap-1 rounded-full border border-input bg-background pl-3 pr-1 focus-within:ring-3 focus-within:ring-ring/50 md:flex">
+            <div className="relative ml-auto hidden h-9 shrink-0 items-center gap-1 rounded-full border border-input bg-background pl-3 pr-1 focus-within:ring-3 focus-within:ring-ring md:flex">
               <SlidersHorizontal
                 className="size-4 shrink-0 text-muted-foreground"
                 aria-hidden="true"
@@ -488,7 +490,9 @@ export function ProductsView() {
                   className="aspect-3/4 animate-pulse rounded-2xl bg-muted"
                 />
               ))}
-              <span className="sr-only">Loading products…</span>
+              <span role="status" className="sr-only">
+                Loading products…
+              </span>
             </div>
           ) : products.isError ? (
             <div className="rounded-2xl bg-card p-8 text-center ring-1 ring-foreground/10">
@@ -536,6 +540,7 @@ export function ProductsView() {
             </div>
           ) : (
             <>
+              <h2 className="sr-only">Products</h2>
               <ul className={gridClass}>
                 {products.data.results.map((product) => (
                   <li key={product.id}>
@@ -586,7 +591,7 @@ export function ProductsView() {
           <Button
             type="button"
             size="icon-lg"
-            className="fixed bottom-5 right-5 z-40 size-14 rounded-full bg-primary text-primary-foreground shadow-lg hover:bg-primary/90 md:hidden"
+            className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-5 z-40 size-14 rounded-full bg-primary text-primary-foreground shadow-lg hover:bg-primary/95 md:hidden"
             aria-label="Open filters and sort"
           >
             <SlidersHorizontal

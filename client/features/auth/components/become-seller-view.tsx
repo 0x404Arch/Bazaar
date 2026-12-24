@@ -25,7 +25,7 @@ const steps = [
 ];
 
 export function BecomeSellerView() {
-  const { data: user, isPending } = useMe();
+  const { data: user, isPending, isError, refetch } = useMe();
 
   return (
     <div className="flex flex-col gap-6">
@@ -46,13 +46,33 @@ export function BecomeSellerView() {
             <div className="h-4 w-64 animate-pulse rounded bg-muted" />
           </CardHeader>
           <CardContent>
-            <span className="sr-only">Checking your account…</span>
+            <span role="status" className="sr-only">
+              Checking your account…
+            </span>
+          </CardContent>
+        </Card>
+      ) : isError ? (
+        <Card>
+          <CardHeader>
+            <CardTitle asChild>
+              <h2>Could not load your account</h2>
+            </CardTitle>
+            <CardDescription>
+              Check your connection and try again.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button variant="outline" onClick={() => refetch()}>
+              Try again
+            </Button>
           </CardContent>
         </Card>
       ) : user?.is_seller ? (
         <Card className="rounded-2xl">
           <CardHeader>
-            <CardTitle>You are already a seller</CardTitle>
+            <CardTitle asChild>
+              <h2>You are already a seller</h2>
+            </CardTitle>
             <CardDescription>
               Manage your listings from your seller products page.
             </CardDescription>
@@ -66,7 +86,9 @@ export function BecomeSellerView() {
       ) : (
         <Card className="rounded-2xl">
           <CardHeader>
-            <CardTitle>How seller access works</CardTitle>
+            <CardTitle asChild>
+              <h2>How seller access works</h2>
+            </CardTitle>
             <CardDescription>
               {user
                 ? `You are signed in as ${user.username}. Ask an admin to enable seller access for your account.`

@@ -70,6 +70,32 @@ function fillProductForm() {
 }
 
 describe("SellerProductsView", () => {
+  it("shows a loading label in the category select while categories load", async () => {
+    let release!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    mockFetch((url) => {
+      if (url === "/api/auth/me") return jsonResponse(seller);
+      if (url === "/api/categories") return pending;
+      if (url === "/api/products/mine") return jsonResponse(page([]));
+      return undefined;
+    });
+    renderWithClient(<SellerProductsView />);
+
+    expect(
+      await screen.findByRole("option", { name: "Loading categories…" }),
+    ).toBeInTheDocument();
+
+    release(jsonResponse(page(categories)));
+    expect(
+      await screen.findByRole("option", { name: "Home & Living" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("option", { name: "Choose a category" }),
+    ).toBeInTheDocument();
+  });
+
   it("prompts anonymous visitors to sign in", async () => {
     mockAnonymousSession();
     renderWithClient(<SellerProductsView />);

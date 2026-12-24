@@ -1,13 +1,17 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SiteHeader } from "./site-header";
 import { useCartStore } from "@/features/cart/store";
 import { jsonResponse, mockFetch, renderWithClient } from "@/test/utils";
 
-const { pathname } = vi.hoisted(() => ({ pathname: { current: "/" } }));
+const { pathname, searchParams } = vi.hoisted(() => ({
+  pathname: { current: "/" },
+  searchParams: { current: new URLSearchParams() },
+}));
 
 vi.mock("next/navigation", () => ({
   usePathname: () => pathname.current,
+  useSearchParams: () => searchParams.current,
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }));
 
@@ -41,6 +45,7 @@ function mockHeaderSession() {
 
 afterEach(() => {
   pathname.current = "/";
+  searchParams.current = new URLSearchParams();
   useCartStore.setState({ items: [] });
   window.localStorage.clear();
   useCartStore.persist.clearStorage();
@@ -81,6 +86,141 @@ describe("SiteHeader", () => {
     expect(searchbox.closest("form")).toHaveAttribute("action", "/products");
   });
 
+  it("opens the mobile menu with search, links and categories", async () => {
+    mockHeaderSession();
+    renderWithClient(<SiteHeader />);
+
+    // Closed state mounts nothing extra.
+    expect(
+      screen.queryByRole("navigation", { name: "Mobile" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getAllByRole("searchbox")).toHaveLength(1);
+
+    const trigger = screen.getByRole("button", { name: "Menu" });
+    fireEvent.click(trigger);
+
+    const popup = await screen.findByRole("dialog", { name: "Menu" });
+    const search = within(popup).getByRole("searchbox", {
+      name: "Search products",
+    });
+    expect(search).toHaveAttribute("name", "search");
+    expect(search.closest("form")).toHaveAttribute("action", "/products");
+
+    const nav = within(popup).getByRole("navigation", { name: "Mobile" });
+    expect(within(nav).getByRole("link", { name: "Home" })).toHaveAttribute(
+      "href",
+      "/",
+    );
+    expect(within(nav).getByRole("link", { name: "Home" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(
+      within(nav).getByRole("link", { name: "Become a Seller" }),
+    ).toHaveAttribute("href", "/become-seller");
+    expect(
+      within(nav).getByRole("link", { name: "All products" }),
+    ).toHaveAttribute("href", "/products");
+    expect(
+      await within(nav).findByRole("link", { name: "Fresh Produce" }),
+    ).toHaveAttribute("href", "/products?category=fresh-produce");
+    expect(
+      within(nav).getByRole("link", { name: "Fashion" }),
+    ).toHaveAttribute("href", "/products?category=fashion");
+
+    fireEvent.click(trigger);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("announces category loading in the mobile menu", async () => {
+    mockFetch((url) => {
+      if (url === "/api/categories") return new Promise<Response>(() => {});
+      if (url === "/api/auth/me") {
+        return jsonResponse(
+          { detail: "Authentication credentials were not provided." },
+          401,
+        );
+      }
+      if (url === "/api/auth/refresh") {
+        return jsonResponse({ detail: "Refresh token missing." }, 401);
+      }
+      return undefined;
+    });
+    renderWithClient(<SiteHeader />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    const popup = await screen.findByRole("dialog", { name: "Menu" });
+
+    expect(within(popup).getByRole("status")).toHaveTextContent(
+      "Loading categories…",
+    );
+  });
+
+  it("retries mobile categories after an error", async () => {
+    let fail = true;
+    mockFetch((url) => {
+      if (url === "/api/categories") {
+        return fail
+          ? jsonResponse({ detail: "boom" }, 500)
+          : jsonResponse({
+              count: categories.length,
+              next: null,
+              previous: null,
+              results: categories,
+            });
+      }
+      if (url === "/api/auth/me") {
+        return jsonResponse(
+          { detail: "Authentication credentials were not provided." },
+          401,
+        );
+      }
+      if (url === "/api/auth/refresh") {
+        return jsonResponse({ detail: "Refresh token missing." }, 401);
+      }
+      return undefined;
+    });
+    renderWithClient(<SiteHeader />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    const popup = await screen.findByRole("dialog", { name: "Menu" });
+    const nav = within(popup).getByRole("navigation", { name: "Mobile" });
+
+    expect(
+      await within(nav).findByText("Could not load categories."),
+    ).toBeInTheDocument();
+    fail = false;
+    fireEvent.click(within(nav).getByRole("button", { name: "Try again" }));
+
+    expect(
+      await within(nav).findByRole("link", { name: "Fresh Produce" }),
+    ).toHaveAttribute("href", "/products?category=fresh-produce");
+  });
+
+  it("marks the active category in the mobile menu", async () => {
+    mockHeaderSession();
+    pathname.current = "/products";
+    searchParams.current = new URLSearchParams("category=fashion");
+    renderWithClient(<SiteHeader />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    const popup = await screen.findByRole("dialog", { name: "Menu" });
+    const nav = within(popup).getByRole("navigation", { name: "Mobile" });
+
+    expect(
+      await within(nav).findByRole("link", { name: "Fashion" }),
+    ).toHaveAttribute("aria-current", "page");
+    expect(
+      within(nav).getByRole("link", { name: "Fresh Produce" }),
+    ).not.toHaveAttribute("aria-current");
+    expect(
+      within(nav).getByRole("link", { name: "All products" }),
+    ).not.toHaveAttribute("aria-current");
+    expect(
+      within(nav).getByRole("link", { name: "Home" }),
+    ).not.toHaveAttribute("aria-current");
+  });
+
   it("opens the Categories menu with links from the API", async () => {
     mockHeaderSession();
     renderWithClient(<SiteHeader />);
@@ -99,6 +239,46 @@ describe("SiteHeader", () => {
       "href",
       "/products?category=fashion",
     );
+  });
+
+  it("retries the Categories menu after an error", async () => {
+    let fail = true;
+    mockFetch((url) => {
+      if (url === "/api/categories") {
+        return fail
+          ? jsonResponse({ detail: "boom" }, 500)
+          : jsonResponse({
+              count: categories.length,
+              next: null,
+              previous: null,
+              results: categories,
+            });
+      }
+      if (url === "/api/auth/me") {
+        return jsonResponse(
+          { detail: "Authentication credentials were not provided." },
+          401,
+        );
+      }
+      if (url === "/api/auth/refresh") {
+        return jsonResponse({ detail: "Refresh token missing." }, 401);
+      }
+      return undefined;
+    });
+    renderWithClient(<SiteHeader />);
+
+    const trigger = screen.getByRole("button", { name: /categories/i });
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
+
+    expect(
+      await screen.findByText("Could not load categories."),
+    ).toBeInTheDocument();
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    expect(
+      await screen.findByRole("menuitem", { name: "Fresh Produce" }),
+    ).toHaveAttribute("href", "/products?category=fresh-produce");
   });
 
   it("links to the cart without a badge when the cart is empty", async () => {

@@ -7,7 +7,11 @@ export const metadata: Metadata = {
 
 export default function SellerProductsPage() {
   return (
-    <main className="mx-auto flex-1 w-full max-w-6xl px-4 py-8 sm:px-6">
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 outline-none sm:px-6"
+    >
       <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
         My products
       </h1>

@@ -88,10 +88,10 @@ describe("HomeView", () => {
 
     expect(screen.getByText("Fast & Reliable Delivery")).toBeInTheDocument();
     expect(
-      screen.getByText("Secure Payments (UPI, Cards, COD)"),
+      screen.getByText("Secure Checkout · Cash on Delivery"),
     ).toBeInTheDocument();
     expect(screen.getByText("Support Local Businesses")).toBeInTheDocument();
-    expect(screen.getByText("24/7 Customer Support")).toBeInTheDocument();
+    expect(screen.getByText("Help & Contact")).toBeInTheDocument();
   });
 
   it("shows at most eight products in Top Picks", async () => {
@@ -109,9 +109,9 @@ describe("HomeView", () => {
       "href",
       "/products/1",
     );
-    expect(screen.getAllByRole("button", { name: "Add" })).toHaveLength(
-      8,
-    );
+    expect(
+      screen.getAllByRole("button", { name: /^Add .+ to cart$/ }),
+    ).toHaveLength(8);
 
     expect(screen.getAllByText("₹1,999")).toHaveLength(8);
     expect(screen.getAllByText("by FreshMart")).toHaveLength(8);

@@ -18,7 +18,7 @@ export function SiteFooter() {
         <Link
           href="/"
           aria-label="Bazaar — Local Markets. Online."
-          className="flex w-fit items-center gap-3 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="flex w-fit items-center gap-3 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring"
         >
           <span className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
             <ShoppingBag

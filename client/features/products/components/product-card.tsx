@@ -42,7 +42,9 @@ export function ProductCard({
       <div className="relative aspect-square w-full overflow-hidden bg-muted">
         <Link
           href={`/products/${product.id}`}
-          className="relative block h-full outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50"
+          tabIndex={-1}
+          aria-hidden="true"
+          className="relative block h-full outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring"
         >
           {product.image_url ? (
             <Image
@@ -74,7 +76,7 @@ export function ProductCard({
             {product.name}
           </Link>
         </h3>
-        <p className="text-xs text-muted-foreground">
+        <p className="break-words text-xs text-muted-foreground">
           by {product.seller_username}
         </p>
         <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-3">
@@ -116,7 +118,11 @@ export function ProductCard({
               type="button"
               size="sm"
               className="rounded-md px-3"
-              aria-label={outOfStock ? "Out of stock" : "Add"}
+              aria-label={
+                outOfStock
+                  ? `${product.name} is out of stock`
+                  : `Add ${product.name} to cart`
+              }
               disabled={outOfStock}
               onClick={handleAdd}
             >

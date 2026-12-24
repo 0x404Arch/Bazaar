@@ -28,11 +28,14 @@ export function AccountView() {
     return (
       <Card aria-busy="true">
         <CardHeader>
+          <h1 className="sr-only">Your account</h1>
           <div className="h-6 w-40 animate-pulse rounded bg-muted" />
           <div className="h-4 w-56 animate-pulse rounded bg-muted" />
         </CardHeader>
         <CardContent>
-          <p className="sr-only">Loading your account…</p>
+          <p role="status" className="sr-only">
+            Loading your account…
+          </p>
         </CardContent>
       </Card>
     );
@@ -42,7 +45,9 @@ export function AccountView() {
     return (
       <Card>
         <CardHeader>
-          <CardTitle>Could not load your account</CardTitle>
+          <CardTitle asChild>
+            <h1>Could not load your account</h1>
+          </CardTitle>
           <CardDescription>
             Check your connection and try again.
           </CardDescription>
@@ -63,7 +68,9 @@ export function AccountView() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-xl">{user.username}</CardTitle>
+        <CardTitle asChild className="text-xl">
+          <h1 className="break-words">{user.username}</h1>
+        </CardTitle>
         <CardDescription>{user.email}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">

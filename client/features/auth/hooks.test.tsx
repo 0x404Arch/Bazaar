@@ -4,7 +4,12 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { meKey, useLogin, useLogout, useMe, useRegister } from "./hooks";
 import type { User } from "./types";
-import { createTestQueryClient, jsonResponse, mockFetch, noContentResponse } from "@/test/utils";
+import {
+  createTestQueryClient,
+  jsonResponse,
+  mockFetch,
+  noContentResponse,
+} from "@/test/utils";
 
 const user: User = {
   id: 1,
@@ -30,7 +35,9 @@ afterEach(() => {
 
 describe("useMe", () => {
   it("returns the user from /api/auth/me", async () => {
-    mockFetch((url) => (url === "/api/auth/me" ? jsonResponse(user) : undefined));
+    mockFetch((url) =>
+      url === "/api/auth/me" ? jsonResponse(user) : undefined,
+    );
     const { wrapper } = wrapperFor();
 
     const { result } = renderHook(() => useMe(), { wrapper });
@@ -59,7 +66,9 @@ describe("useMe", () => {
 
   it("surfaces other errors as a query error", async () => {
     mockFetch((url) =>
-      url === "/api/auth/me" ? jsonResponse({ detail: "boom" }, 500) : undefined,
+      url === "/api/auth/me"
+        ? jsonResponse({ detail: "boom" }, 500)
+        : undefined,
     );
     const { wrapper } = wrapperFor();
 
@@ -79,7 +88,10 @@ describe("auth mutations", () => {
 
     const { result } = renderHook(() => useLogin(), { wrapper });
     await act(async () => {
-      await result.current.mutateAsync({ username: "alice", password: "secret123" });
+      await result.current.mutateAsync({
+        username: "alice",
+        password: "secret123",
+      });
     });
 
     expect(fetchMock.mock.calls[0][0]).toBe("/api/auth/login");
@@ -134,7 +146,9 @@ describe("auth mutations", () => {
 
   it("logout keeps the me cache when the request fails", async () => {
     mockFetch((url) =>
-      url === "/api/auth/logout" ? jsonResponse({ detail: "boom" }, 500) : undefined,
+      url === "/api/auth/logout"
+        ? jsonResponse({ detail: "boom" }, 500)
+        : undefined,
     );
     const { queryClient, wrapper } = wrapperFor();
     queryClient.setQueryData(meKey, user);

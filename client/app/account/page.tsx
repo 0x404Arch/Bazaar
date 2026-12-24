@@ -7,7 +7,11 @@ export const metadata: Metadata = {
 
 export default function AccountPage() {
   return (
-    <main className="mx-auto flex flex-1 w-full max-w-xl items-start justify-center px-4 py-12">
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="mx-auto flex w-full max-w-xl flex-1 items-start justify-center px-4 py-12 outline-none"
+    >
       <div className="w-full">
         <AccountView />
       </div>

@@ -36,10 +36,12 @@ type FormValues = {
 };
 
 const textareaClass =
-  "min-h-24 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive md:text-sm dark:bg-input/30";
+  "min-h-24 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive md:text-sm dark:bg-input/30";
+
+const MAX_DESCRIPTION_LENGTH = 2000;
 
 const selectClass =
-  "h-9 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive md:text-sm dark:bg-input/30";
+  "h-9 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive md:text-sm dark:bg-input/30";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -214,7 +216,9 @@ function ProductForm({
   return (
     <Card className="rounded-2xl">
       <CardHeader>
-        <CardTitle>{product ? "Edit product" : "Add a product"}</CardTitle>
+        <CardTitle asChild>
+          <h2>{product ? "Edit product" : "Add a product"}</h2>
+        </CardTitle>
         <CardDescription>
           {product
             ? `Editing ${product.name}`
@@ -250,6 +254,7 @@ function ProductForm({
               name="description"
               value={values.description}
               onChange={updateField("description")}
+              maxLength={MAX_DESCRIPTION_LENGTH}
               disabled={pending}
               className={textareaClass}
               aria-invalid={errors.fields.description ? true : undefined}
@@ -329,7 +334,11 @@ function ProductForm({
                 errors.fields.category ? "product-category-error" : undefined
               }
             >
-              <option value="">Choose a category</option>
+              <option value="">
+                {categories.isPending
+                  ? "Loading categories…"
+                  : "Choose a category"}
+              </option>
               {categories.data?.map((category) => (
                 <option key={category.id} value={category.id}>
                   {category.name}
@@ -476,7 +485,9 @@ function MyProductList({
             className="h-20 animate-pulse rounded-2xl bg-muted"
           />
         ))}
-        <span className="sr-only">Loading your products…</span>
+        <span role="status" className="sr-only">
+          Loading your products…
+        </span>
       </div>
     );
   }

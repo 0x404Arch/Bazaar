@@ -21,8 +21,8 @@ const alice: User = {
   is_staff: false,
 };
 
-function fill(username: string, email: string, password: string) {
-  fireEvent.change(screen.getByLabelText("Username"), {
+async function fill(username: string, email: string, password: string) {
+  fireEvent.change(await screen.findByLabelText("Username"), {
     target: { value: username },
   });
   fireEvent.change(screen.getByLabelText("Email"), {
@@ -42,11 +42,11 @@ afterEach(() => {
 });
 
 describe("RegisterForm", () => {
-  it("toggles password visibility", () => {
+  it("toggles password visibility", async () => {
     mockAnonymousSession();
     renderWithClient(<RegisterForm />);
 
-    const password = screen.getByLabelText("Password");
+    const password = await screen.findByLabelText("Password");
     expect(password).toHaveAttribute("type", "password");
 
     fireEvent.click(screen.getByRole("button", { name: "Show password" }));
@@ -56,11 +56,47 @@ describe("RegisterForm", () => {
     expect(password).toHaveAttribute("type", "password");
   });
 
+  it("shows a session skeleton while the current user is loading", async () => {
+    let release!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    mockFetch((url) => {
+      if (url === "/api/auth/me") return pending;
+      if (url === "/api/auth/refresh")
+        return jsonResponse({ detail: "no" }, 401);
+      return undefined;
+    });
+    renderWithClient(<RegisterForm />);
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Loading your session…",
+    );
+    expect(screen.queryByLabelText("Username")).not.toBeInTheDocument();
+
+    release(jsonResponse({ detail: "no" }, 401));
+    expect(await screen.findByLabelText("Username")).toBeInTheDocument();
+  });
+
+  it("shows the form when loading the session fails", async () => {
+    mockFetch((url) =>
+      url === "/api/auth/me" ? jsonResponse({ detail: "boom" }, 500) : undefined,
+    );
+    renderWithClient(<RegisterForm />);
+
+    expect(await screen.findByLabelText("Username")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Create account" }),
+    ).toBeInTheDocument();
+  });
+
   it("shows required errors and does not call the API", async () => {
     const fetchMock = mockAnonymousSession();
     renderWithClient(<RegisterForm />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Create account" }),
+    );
 
     expect(
       await screen.findByText("Username is required."),
@@ -76,7 +112,7 @@ describe("RegisterForm", () => {
     const fetchMock = mockAnonymousSession();
     renderWithClient(<RegisterForm />);
 
-    fill("alice", "not-an-email", "short");
+    await fill("alice", "not-an-email", "short");
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
 
     expect(
@@ -108,7 +144,7 @@ describe("RegisterForm", () => {
     });
     renderWithClient(<RegisterForm />);
 
-    fill("alice", "alice@example.com", "password123");
+    await fill("alice", "alice@example.com", "password123");
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
 
     expect(
@@ -135,7 +171,7 @@ describe("RegisterForm", () => {
     });
     const { queryClient } = renderWithClient(<RegisterForm />);
 
-    fill("alice", "alice@example.com", "secret123");
+    await fill("alice", "alice@example.com", "secret123");
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
 
     await waitFor(() => expect(routerMock.replace).toHaveBeenCalledWith("/"));
@@ -164,9 +200,8 @@ describe("RegisterForm", () => {
     mockAnonymousSession();
     renderWithClient(<RegisterForm />);
 
-    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
-      "href",
-      "/login",
-    );
+    expect(
+      await screen.findByRole("link", { name: "Sign in" }),
+    ).toHaveAttribute("href", "/login");
   });
 });

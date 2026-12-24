@@ -7,7 +7,11 @@ export const metadata: Metadata = {
 
 export default function HelpPage() {
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-10 sm:px-6">
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-10 outline-none sm:px-6"
+    >
       <div>
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Help</h1>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -22,7 +26,7 @@ export default function HelpPage() {
           <Link href="/products" className="text-primary hover:underline">
             products
           </Link>{" "}
-          from local sellers, filter by category, price or availability, and
+          from local sellers, filter by category or price, and
           open a product to see its details.
         </p>
       </div>
@@ -42,12 +46,10 @@ export default function HelpPage() {
       </div>
 
       <div className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">
-          What about the cart and checkout?
-        </h2>
+        <h2 className="text-lg font-semibold">How do I check out and pay?</h2>
         <p className="text-sm leading-relaxed text-muted-foreground">
-          The cart and checkout are coming soon. Until then, product pages and
-          the Add button are previews only.
+          Add products to your cart and place an order at checkout. You pay
+          cash on delivery when your order arrives; no online payment is taken.
         </p>
       </div>
     </main>

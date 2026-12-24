@@ -375,7 +375,7 @@ describe("ProductsView", () => {
 
     expect(await screen.findAllByText("Out of stock")).toHaveLength(2);
     expect(
-      screen.getByText("No ratings yet. Reviews are coming soon."),
+      screen.getByText("No ratings yet."),
     ).toBeInTheDocument();
 
     const rating = screen.getByRole("group", { name: "Rating" });

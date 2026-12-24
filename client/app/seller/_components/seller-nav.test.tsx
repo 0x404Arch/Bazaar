@@ -53,6 +53,27 @@ describe("SellerNav", () => {
     expect(nav).toBeInTheDocument();
   });
 
+  it("shows a loading skeleton while the account is loading", async () => {
+    let release!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    mockFetch((url) => (url === "/api/auth/me" ? pending : undefined));
+    renderWithClient(<SellerNav />);
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Loading seller tools…",
+    );
+    expect(
+      screen.queryByRole("navigation", { name: "Seller tools" }),
+    ).not.toBeInTheDocument();
+
+    release(jsonResponse(seller));
+    expect(
+      await screen.findByRole("navigation", { name: "Seller tools" }),
+    ).toBeInTheDocument();
+  });
+
   it("stays hidden for buyers", async () => {
     const fetchMock = mockFetch((url) =>
       url === "/api/auth/me"

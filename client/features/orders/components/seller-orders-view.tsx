@@ -49,7 +49,9 @@ function OrdersSkeleton() {
           className="h-48 animate-pulse rounded-2xl bg-muted"
         />
       ))}
-      <span className="sr-only">Loading orders…</span>
+      <span role="status" className="sr-only">
+        Loading orders…
+      </span>
     </div>
   );
 }
@@ -290,7 +292,7 @@ function SellerOrdersContent() {
                         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                           Ship to
                         </p>
-                        <address className="mt-1 flex flex-col gap-0.5 text-sm not-italic">
+                        <address className="mt-1 flex flex-col gap-0.5 break-words text-sm not-italic">
                           <span className="font-semibold">
                             {order.shipping_name}
                           </span>

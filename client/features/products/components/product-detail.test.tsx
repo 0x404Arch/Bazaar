@@ -168,7 +168,9 @@ describe("ProductDetail", () => {
     const status = screen.getByRole("status");
     expect(status).toBeEmptyDOMElement();
 
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Add Ceramic Mug to cart" }),
+    );
     expect(status).toHaveTextContent("Added 2 × Ceramic Mug to your cart.");
     expect(useCartStore.getState().items).toEqual([
       {
@@ -292,7 +294,9 @@ describe("ProductDetail", () => {
     expect(
       screen.queryByRole("img", { name: "Ceramic Mug" }),
     ).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Ceramic Mug is out of stock" }),
+    ).toBeDisabled();
     expect(screen.getByRole("button", { name: "Buy Now" })).toBeDisabled();
     expect(
       screen.getByRole("button", { name: "Increase quantity" }),

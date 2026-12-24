@@ -6,6 +6,7 @@ import { CategoriesMenu } from "@/features/products/components/categories-menu";
 import { NavLinks, NavLinksWithPath } from "./nav-links";
 import { Input } from "@/shared/components/ui/input";
 import { UserMenu } from "@/features/auth/components/user-menu";
+import { MobileNav } from "./mobile-nav";
 
 export function SiteHeader() {
   return (
@@ -14,7 +15,7 @@ export function SiteHeader() {
         <Link
           href="/"
           aria-label="Bazaar home"
-          className="flex shrink-0 items-center gap-2.5 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="flex shrink-0 items-center gap-2.5 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring"
         >
           <span className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm shadow-primary/25">
             <ShoppingBag
@@ -67,6 +68,7 @@ export function SiteHeader() {
         <div className="ml-auto flex items-center gap-1 md:ml-0">
           <CartButton />
           <UserMenu />
+          <MobileNav />
         </div>
       </div>
     </header>

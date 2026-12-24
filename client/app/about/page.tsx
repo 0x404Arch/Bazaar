@@ -6,7 +6,11 @@ export const metadata: Metadata = {
 
 export default function AboutPage() {
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-4 py-10 sm:px-6">
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-4 py-10 outline-none sm:px-6"
+    >
       <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
         About Bazaar
       </h1>

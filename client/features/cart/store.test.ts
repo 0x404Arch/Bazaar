@@ -1,6 +1,12 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { CART_STORAGE_KEY, useCartCount, useCartItems, useCartStore, useCartSubtotal } from "./store";
+import {
+  CART_STORAGE_KEY,
+  useCartCount,
+  useCartItems,
+  useCartStore,
+  useCartSubtotal,
+} from "./store";
 
 const apple = {
   productId: 3,
@@ -36,18 +42,14 @@ describe("cart store", () => {
   it("adds a new item with quantity 1 and its snapshot", () => {
     useCartStore.getState().addItem(apple);
 
-    expect(useCartStore.getState().items).toEqual([
-      { ...apple, quantity: 1 },
-    ]);
+    expect(useCartStore.getState().items).toEqual([{ ...apple, quantity: 1 }]);
   });
 
   it("increases an existing item and clamps to stock", () => {
     useCartStore.getState().addItem(apple, 2);
     useCartStore.getState().addItem(apple, 2);
 
-    expect(useCartStore.getState().items).toEqual([
-      { ...apple, quantity: 3 },
-    ]);
+    expect(useCartStore.getState().items).toEqual([{ ...apple, quantity: 3 }]);
   });
 
   it("ignores an out-of-stock product", () => {
@@ -137,7 +139,12 @@ describe("cart store", () => {
     window.localStorage.setItem(
       CART_STORAGE_KEY,
       JSON.stringify({
-        state: { items: [{ ...apple, quantity: 2 }, { ...banana, quantity: 1 }] },
+        state: {
+          items: [
+            { ...apple, quantity: 2 },
+            { ...banana, quantity: 1 },
+          ],
+        },
         version: 0,
       }),
     );

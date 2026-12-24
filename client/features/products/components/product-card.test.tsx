@@ -43,24 +43,29 @@ describe("ProductCard", () => {
     expect(container.querySelector(".lucide-heart")).not.toBeInTheDocument();
   });
 
-  it("keeps the image and title links to the product detail page", () => {
-    renderWithClient(<ProductCard product={product} actionLabel="Add" />);
-
-    const links = screen.getAllByRole("link", { name: "Ceramic Mug" });
-    expect(links).toHaveLength(2);
-    for (const link of links) {
-      expect(link).toHaveAttribute("href", "/products/7");
-    }
-    expect(screen.getByRole("img", { name: "Ceramic Mug" })).toHaveAttribute(
-      "src",
-      expect.stringContaining("mug.jpg"),
+  it("keeps a single focusable link to the product detail page", () => {
+    const { container } = renderWithClient(
+      <ProductCard product={product} actionLabel="Add" />,
     );
+
+    const link = screen.getByRole("link", { name: "Ceramic Mug" });
+    expect(link).toHaveAttribute("href", "/products/7");
+
+    const imageLink = container.querySelector(
+      'a[href="/products/7"][aria-hidden="true"]',
+    );
+    expect(imageLink).toHaveAttribute("tabindex", "-1");
+    expect(
+      screen.getByRole("img", { name: "Ceramic Mug", hidden: true }),
+    ).toHaveAttribute("src", expect.stringContaining("mug.jpg"));
   });
 
   it("adds the product snapshot to the cart from the Add button", () => {
     renderWithClient(<ProductCard product={product} actionLabel="Add" />);
 
-    const button = screen.getByRole("button", { name: "Add" });
+    const button = screen.getByRole("button", {
+      name: "Add Ceramic Mug to cart",
+    });
     expect(button).toHaveTextContent("Add");
 
     fireEvent.click(button);
@@ -91,7 +96,9 @@ describe("ProductCard", () => {
   it("increments and removes the item with the quantity controls", () => {
     renderWithClient(<ProductCard product={product} actionLabel="Add" />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Add Ceramic Mug to cart" }),
+    );
     fireEvent.click(
       screen.getByRole("button", { name: "Increase quantity for Ceramic Mug" }),
     );
@@ -107,7 +114,7 @@ describe("ProductCard", () => {
     );
     expect(useCartStore.getState().items).toEqual([]);
     expect(
-      screen.getByRole("button", { name: "Add" }),
+      screen.getByRole("button", { name: "Add Ceramic Mug to cart" }),
     ).toBeInTheDocument();
   });
 
@@ -116,7 +123,9 @@ describe("ProductCard", () => {
       <ProductCard product={{ ...product, stock: 2 }} actionLabel="Add" />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Add Ceramic Mug to cart" }),
+    );
     const increase = screen.getByRole("button", {
       name: "Increase quantity for Ceramic Mug",
     });
@@ -132,7 +141,9 @@ describe("ProductCard", () => {
       <ProductCard product={{ ...product, stock: 0 }} actionLabel="Add" />,
     );
 
-    const button = screen.getByRole("button", { name: "Out of stock" });
+    const button = screen.getByRole("button", {
+      name: "Ceramic Mug is out of stock",
+    });
     expect(button).toBeDisabled();
     expect(button).toHaveTextContent("Out of stock");
     expect(useCartStore.getState().items).toEqual([]);

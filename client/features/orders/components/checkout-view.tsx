@@ -37,7 +37,7 @@ const emptyFields: ShippingFields = {
 const MAX_ADDRESS_LENGTH = 500;
 
 const textareaClass =
-  "flex min-h-24 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40";
+  "flex min-h-24 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40";
 
 function validateFields(values: ShippingFields): FieldErrors {
   const errors: FieldErrors = {};
@@ -173,6 +173,7 @@ function FailureAlert({ failure }: { failure: Failure }) {
 function CheckoutSkeleton() {
   return (
     <div className="flex flex-col gap-6" aria-busy="true">
+      <h1 className="sr-only">Loading checkout</h1>
       <div className="h-8 w-40 animate-pulse rounded bg-muted" />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="flex flex-col gap-6">
@@ -181,7 +182,9 @@ function CheckoutSkeleton() {
         </div>
         <div className="h-72 animate-pulse rounded-2xl bg-muted" />
       </div>
-      <span className="sr-only">Loading checkout…</span>
+      <span role="status" className="sr-only">
+        Loading checkout…
+      </span>
     </div>
   );
 }
@@ -514,7 +517,7 @@ export function CheckoutView() {
                   key={item.productId}
                   className="flex items-start justify-between gap-3"
                 >
-                  <span className="min-w-0">
+                  <span className="min-w-0 break-words">
                     <span className="font-medium">{item.name}</span>
                     <span className="block text-xs text-muted-foreground">
                       Qty {item.quantity} × {formatPrice(item.price)}

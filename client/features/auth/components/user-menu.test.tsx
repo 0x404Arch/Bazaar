@@ -49,6 +49,29 @@ describe("UserMenu", () => {
     expect(screen.queryByRole("link", { name: "Log in" })).not.toBeInTheDocument();
   });
 
+  it("offers a retry when loading the account fails", async () => {
+    let fail = true;
+    mockFetch((url) => {
+      if (url === "/api/auth/me") {
+        return fail
+          ? jsonResponse({ detail: "boom" }, 500)
+          : jsonResponse(alice);
+      }
+      return undefined;
+    });
+    renderWithClient(<UserMenu />);
+
+    const retry = await screen.findByRole("button", {
+      name: "Retry loading account",
+    });
+    fail = false;
+    fireEvent.click(retry);
+
+    expect(
+      await screen.findByRole("button", { name: "Account menu for alice" }),
+    ).toBeInTheDocument();
+  });
+
   it("opens the menu and logs out", async () => {
     const fetchMock = mockFetch((url) => {
       if (url === "/api/auth/me") return jsonResponse(alice);
@@ -67,6 +90,9 @@ describe("UserMenu", () => {
       "href",
       "/account",
     );
+    expect(
+      screen.getByRole("menuitem", { name: /my orders/i }),
+    ).toHaveAttribute("href", "/orders");
 
     fireEvent.click(screen.getByRole("menuitem", { name: /log out/i }));
 

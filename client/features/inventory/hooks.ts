@@ -9,7 +9,6 @@ export function useUpdateStock() {
   return useMutation({
     mutationFn: ({ id, stock }: { id: number; stock: number }) =>
       updateProductStock(id, stock),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: productsKey }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: productsKey }),
   });
 }

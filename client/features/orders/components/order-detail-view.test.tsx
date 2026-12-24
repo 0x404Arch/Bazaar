@@ -155,7 +155,9 @@ describe("OrderDetail", () => {
     );
     renderWithClient(<OrderDetail />);
 
-    const status = await screen.findByRole("status");
+    const status = (
+      await screen.findByText("Order placed successfully")
+    ).closest('[role="status"]');
     expect(status).toHaveTextContent("Order placed successfully");
   });
 

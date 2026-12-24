@@ -66,7 +66,7 @@ describe("CartView", () => {
     renderWithClient(<CartView />);
 
     expect(
-      await screen.findByRole("heading", { level: 1 }),
+      await screen.findByRole("heading", { level: 1, name: /Your Cart/ }),
     ).toHaveTextContent(/Your Cart\s*\(3 items\)/);
     expect(
       screen.getByRole("link", { name: /Continue Shopping/ }),
@@ -97,11 +97,11 @@ describe("CartView", () => {
     ).toBeInTheDocument();
 
     expect(
-      screen.getByText("Free delivery on orders above ₹500"),
+      screen.getByText("Free delivery on orders at or above ₹500"),
     ).toBeInTheDocument();
     expect(screen.getByText("Support Local Businesses")).toBeInTheDocument();
     expect(
-      screen.queryByText("Delivery is free on orders above ₹500."),
+      screen.queryByText("Delivery is free on orders at or above ₹500."),
     ).not.toBeInTheDocument();
   });
 
@@ -179,7 +179,7 @@ describe("CartView", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("shows free delivery above the configured threshold and the hint", async () => {
+  it("shows free delivery at or above the configured threshold and the hint", async () => {
     setCart([{ ...apple, price: "250.00", quantity: 2 }]);
     mockDeliverySettings();
     renderWithClient(<CartView />);
@@ -189,7 +189,7 @@ describe("CartView", () => {
     expect(within(orderSummary).queryByText("₹40")).not.toBeInTheDocument();
     expect(within(orderSummary).getAllByText("₹500")).toHaveLength(2);
     expect(
-      within(orderSummary).getByText("Delivery is free on orders above ₹500."),
+      within(orderSummary).getByText("Delivery is free on orders at or above ₹500."),
     ).toBeInTheDocument();
   });
 
@@ -205,7 +205,7 @@ describe("CartView", () => {
     expect(within(orderSummary).getByText("₹25")).toBeInTheDocument();
     expect(within(orderSummary).getByText("₹325")).toBeInTheDocument();
     expect(
-      screen.getByText("Free delivery on orders above ₹1,000"),
+      screen.getByText("Free delivery on orders at or above ₹1,000"),
     ).toBeInTheDocument();
   });
 

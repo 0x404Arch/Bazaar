@@ -91,7 +91,7 @@ function Gallery({ product }: { product: Product }) {
           target="_blank"
           rel="noreferrer"
           aria-label={`View larger image of ${product.name}`}
-          className="absolute bottom-3 right-3 flex size-10 items-center justify-center rounded-full bg-background text-foreground shadow-md outline-none transition-colors hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="absolute bottom-3 right-3 flex size-10 items-center justify-center rounded-full bg-background text-foreground shadow-md outline-none transition-colors hover:text-primary focus-visible:ring-3 focus-visible:ring-ring"
         >
           <ZoomIn className="size-5" aria-hidden="true" />
         </a>
@@ -134,6 +134,7 @@ function Breadcrumb({ product }: { product: Product }) {
 export function ProductDetailSkeleton() {
   return (
     <div className="flex flex-col gap-6" aria-busy="true">
+      <h1 className="sr-only">Loading product</h1>
       <div className="h-5 w-56 animate-pulse rounded bg-muted" />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_15rem]">
         <div className="flex min-w-0 flex-col gap-6">
@@ -154,7 +155,9 @@ export function ProductDetailSkeleton() {
           <div className="h-48 w-full animate-pulse rounded-2xl bg-muted" />
         </div>
       </div>
-      <span className="sr-only">Loading product…</span>
+      <span role="status" className="sr-only">
+        Loading product…
+      </span>
     </div>
   );
 }
@@ -269,7 +272,7 @@ function ProductDetailFor({ id }: { id: string }) {
 
             <div className="flex min-w-0 flex-col gap-4">
               <div className="flex flex-col gap-2">
-                <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+                <h1 className="break-words text-2xl font-bold tracking-tight sm:text-3xl">
                   {product.name}
                 </h1>
                 <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
@@ -282,7 +285,7 @@ function ProductDetailFor({ id }: { id: string }) {
                 {formatPrice(product.price)}
               </p>
 
-              <p className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground">
+              <p className="break-words whitespace-pre-line text-sm leading-relaxed text-muted-foreground">
                 {product.description || "No description provided."}
               </p>
 
@@ -292,7 +295,7 @@ function ProductDetailFor({ id }: { id: string }) {
                     "flex items-center gap-1.5 font-medium",
                     outOfStock
                       ? "text-destructive"
-                      : "text-emerald-600 dark:text-emerald-400",
+                      : "text-emerald-700 dark:text-emerald-400",
                   )}
                 >
                   {outOfStock ? (
@@ -345,6 +348,11 @@ function ProductDetailFor({ id }: { id: string }) {
                 <Button
                   type="button"
                   className="h-10 rounded-md px-5"
+                  aria-label={
+                    outOfStock
+                      ? `${product.name} is out of stock`
+                      : `Add ${product.name} to cart`
+                  }
                   disabled={outOfStock}
                   onClick={handleAddToCart}
                 >
@@ -413,7 +421,7 @@ function ProductDetailFor({ id }: { id: string }) {
                     onClick={() => setActiveTab(tab.id)}
                     onKeyDown={(event) => handleTabKeyDown(event, index)}
                     className={cn(
-                      "border-b-2 px-3 py-2.5 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
+                      "border-b-2 px-3 py-2.5 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring",
                       selected
                         ? "border-primary text-primary"
                         : "border-transparent text-muted-foreground hover:text-foreground",
@@ -430,7 +438,7 @@ function ProductDetailFor({ id }: { id: string }) {
               id={`panel-${activeTab}`}
               aria-labelledby={`tab-${activeTab}`}
               tabIndex={0}
-              className="pt-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="pt-4 outline-none focus-visible:ring-3 focus-visible:ring-ring"
             >
               {activeTab === "description" ? (
                 <p className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground">
@@ -485,7 +493,7 @@ function ProductDetailFor({ id }: { id: string }) {
             </Button>
           </section>
 
-          <section className="flex flex-col items-center gap-3 rounded-2xl bg-primary/10 p-4 text-center ring-1 ring-primary/10">
+          <section className="flex flex-col items-center gap-3 rounded-2xl bg-primary/5 p-4 text-center ring-1 ring-primary/10">
             <Image
               src="/support-local.jpg"
               alt="Illustration of a local market stall"

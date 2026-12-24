@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BecomeSellerView } from "./become-seller-view";
 import type { User } from "@/features/auth/types";
@@ -60,5 +60,29 @@ describe("BecomeSellerView", () => {
     expect(
       screen.queryByRole("link", { name: "Create an account" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("offers a retry when loading the account fails", async () => {
+    let attempts = 0;
+    mockFetch((url) => {
+      if (url === "/api/auth/me") {
+        attempts += 1;
+        return attempts === 1
+          ? jsonResponse({ detail: "boom" }, 500)
+          : jsonResponse({ ...user, is_seller: true });
+      }
+      return undefined;
+    });
+    renderWithClient(<BecomeSellerView />);
+
+    expect(
+      await screen.findByText("Could not load your account"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    expect(
+      await screen.findByRole("link", { name: "Go to my products" }),
+    ).toHaveAttribute("href", "/seller/products");
   });
 });

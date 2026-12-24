@@ -1,19 +1,20 @@
 "use client";
 
-import { ChevronDown, LogOut, Store, UserRound } from "lucide-react";
+import { ChevronDown, LogOut, Package, Store, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { DropdownMenu } from "radix-ui";
 import { useLogout, useMe } from "@/features/auth/hooks";
+import { Button } from "@/shared/components/ui/button";
 
 const triggerClass =
-  "flex items-center gap-1 rounded-full p-0.5 text-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50";
+  "flex items-center gap-1 rounded-full p-0.5 text-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring";
 
 const menuItemClass =
   "flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none data-highlighted:bg-muted [&_svg]:size-4";
 
 export function UserMenu() {
-  const { data: user, isPending } = useMe();
+  const { data: user, isPending, isError, refetch } = useMe();
   const logout = useLogout();
   const router = useRouter();
 
@@ -23,6 +24,20 @@ export function UserMenu() {
         aria-hidden="true"
         className="mx-1 size-9 animate-pulse rounded-full bg-muted"
       />
+    );
+  }
+
+  if (isError) {
+    return (
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        aria-label="Retry loading account"
+        onClick={() => refetch()}
+      >
+        Try again
+      </Button>
     );
   }
 
@@ -70,6 +85,12 @@ export function UserMenu() {
             <Link href="/account">
               <UserRound aria-hidden="true" />
               Account
+            </Link>
+          </DropdownMenu.Item>
+          <DropdownMenu.Item asChild className={menuItemClass}>
+            <Link href="/orders">
+              <Package aria-hidden="true" />
+              My orders
             </Link>
           </DropdownMenu.Item>
           {user.is_seller ? (

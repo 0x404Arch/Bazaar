@@ -17,6 +17,7 @@ import { useHydrated } from "@/shared/hooks/use-hydrated";
 export function OrderDetailSkeleton() {
   return (
     <div className="flex flex-col gap-6" aria-busy="true">
+      <h1 className="sr-only">Loading order</h1>
       <div className="h-8 w-48 animate-pulse rounded bg-muted" />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="h-64 animate-pulse rounded-2xl bg-muted" />
@@ -25,7 +26,9 @@ export function OrderDetailSkeleton() {
           <div className="h-36 animate-pulse rounded-2xl bg-muted" />
         </div>
       </div>
-      <span className="sr-only">Loading order…</span>
+      <span role="status" className="sr-only">
+        Loading order…
+      </span>
     </div>
   );
 }
@@ -174,7 +177,7 @@ function OrderDetailFor({ id }: { id: string }) {
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold leading-snug">
+                  <p className="break-words text-sm font-semibold leading-snug">
                     {item.product !== null ? (
                       <Link
                         href={`/products/${item.product}`}
@@ -208,7 +211,7 @@ function OrderDetailFor({ id }: { id: string }) {
           className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-24 lg:self-start"
         >
           <section
-            aria-labelledby="order-total-heading"
+            aria-label="Order totals"
             className="rounded-2xl bg-card p-5 ring-1 ring-foreground/10"
           >
             <h2 id="order-total-heading" className="text-lg font-bold">
@@ -243,7 +246,7 @@ function OrderDetailFor({ id }: { id: string }) {
             <h2 id="shipping-details-heading" className="text-lg font-bold">
               Shipping details
             </h2>
-            <address className="mt-3 flex flex-col gap-1 text-sm not-italic">
+            <address className="mt-3 flex flex-col gap-1 break-words text-sm not-italic">
               <span className="font-semibold">{data.shipping_name}</span>
               <span className="text-muted-foreground">
                 {data.shipping_phone}
