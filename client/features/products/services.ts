@@ -1,4 +1,5 @@
 import { apiFetch, type Paginated } from "@/shared/lib/api";
+import { API_URLS } from "@/shared/lib/api-urls";
 import type {
   Category,
   MyProductsQuery,
@@ -45,7 +46,9 @@ export async function fetchCategories(): Promise<Category[]> {
   const categories: Category[] = [];
   for (let page = 1; ; page += 1) {
     const query = page > 1 ? `?page=${page}` : "";
-    const data = await apiFetch<Paginated<Category>>(`/api/categories${query}`);
+    const data = await apiFetch<Paginated<Category>>(
+      `${API_URLS.categories}${query}`,
+    );
     categories.push(...data.results);
     if (!data.next) {
       return categories;
@@ -56,11 +59,13 @@ export async function fetchCategories(): Promise<Category[]> {
 export function fetchProducts(
   filters: ProductFilters = {},
 ): Promise<Paginated<Product>> {
-  return apiFetch<Paginated<Product>>(`/api/products${productQuery(filters)}`);
+  return apiFetch<Paginated<Product>>(
+    `${API_URLS.products.collection}${productQuery(filters)}`,
+  );
 }
 
 export function fetchProduct(id: string | number): Promise<Product> {
-  return apiFetch<Product>(`/api/products/${id}`);
+  return apiFetch<Product>(API_URLS.products.detail(id));
 }
 
 function myProductsQueryString(query: MyProductsQuery): string {
@@ -82,7 +87,7 @@ export function fetchMyProducts(
   query: MyProductsQuery = {},
 ): Promise<Paginated<Product>> {
   return apiFetch<Paginated<Product>>(
-    `/api/products/mine${myProductsQueryString(query)}`,
+    `${API_URLS.products.mine}${myProductsQueryString(query)}`,
   );
 }
 
@@ -102,7 +107,7 @@ function toFormData(input: ProductInput): FormData {
 }
 
 export function createProduct(input: ProductInput): Promise<Product> {
-  return apiFetch<Product>("/api/products", {
+  return apiFetch<Product>(API_URLS.products.collection, {
     method: "POST",
     body: toFormData(input),
   });
@@ -113,7 +118,7 @@ export function updateProduct(
   input: ProductInput,
 ): Promise<Product> {
   if (input.image instanceof File) {
-    return apiFetch<Product>(`/api/products/${id}`, {
+    return apiFetch<Product>(API_URLS.products.detail(id), {
       method: "PATCH",
       body: toFormData(input),
     });
@@ -123,12 +128,12 @@ export function updateProduct(
   const body = JSON.stringify(
     image === null ? { ...fields, image: null } : fields,
   );
-  return apiFetch<Product>(`/api/products/${id}`, {
+  return apiFetch<Product>(API_URLS.products.detail(id), {
     method: "PATCH",
     body,
   });
 }
 
 export function deleteProduct(id: number): Promise<null> {
-  return apiFetch<null>(`/api/products/${id}`, { method: "DELETE" });
+  return apiFetch<null>(API_URLS.products.detail(id), { method: "DELETE" });
 }

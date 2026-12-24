@@ -1,6 +1,8 @@
 // // Same-origin API fetch wrapper; Next.js forwards requests to Django, with auth handled via httpOnly cookies.
 // Auth tokens live only in httpOnly cookies, so nothing here touches storage or headers.
 
+import { API_PREFIX, API_URLS } from "./api-urls";
+
 export type Paginated<T> = {
   count: number;
   next: string | null;
@@ -8,11 +10,11 @@ export type Paginated<T> = {
   results: T[];
 };
 
-const AUTH_PATHS = new Set([
-  "/api/auth/login",
-  "/api/auth/register",
-  "/api/auth/refresh",
-  "/api/auth/logout",
+const AUTH_PATHS = new Set<string>([
+  API_URLS.auth.login,
+  API_URLS.auth.register,
+  API_URLS.auth.refresh,
+  API_URLS.auth.logout,
 ]);
 
 export class ApiError extends Error {
@@ -71,7 +73,7 @@ let logoutEpoch = 0;
 
 async function performRefresh(): Promise<boolean> {
   try {
-    const response = await request("/api/auth/refresh", { method: "POST" });
+    const response = await request(API_URLS.auth.refresh, { method: "POST" });
     return response.ok;
   } catch {
     return false;
@@ -103,7 +105,7 @@ export async function apiFetch<T = unknown>(
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
-  if (!path.startsWith("/api/")) {
+  if (!path.startsWith(`${API_PREFIX}/`)) {
     throw new Error(
       `apiFetch expects a same-origin /api path, received ${path}`,
     );
@@ -116,7 +118,7 @@ export async function apiFetch<T = unknown>(
     const refreshed = await refreshSession();
     if (logoutEpoch !== epoch) {
       // Logged out mid-refresh: drop the new cookies instead of retrying.
-      void request("/api/auth/logout", { method: "POST" });
+      void request(API_URLS.auth.logout, { method: "POST" });
       throw new ApiError(401, null);
     }
     if (refreshed) {
