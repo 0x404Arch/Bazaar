@@ -44,6 +44,8 @@ jobs:
         run: |
           ruff check .
           ruff format --check .
+      - name: Check migrations
+        run: python manage.py makemigrations --check --dry-run
       - name: Test
         run: python manage.py test
 
