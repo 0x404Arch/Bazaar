@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from django.db.models import Prefetch
 from rest_framework import serializers
 
 from .models import Order, OrderItem
@@ -128,4 +129,8 @@ class OrderCreateSerializer(serializers.Serializer):
         )
 
     def to_representation(self, instance):
-        return OrderSerializer(instance).data
+        # Re-fetch with item products so image_url does not query per item.
+        order = Order.objects.prefetch_related(
+            Prefetch("items", queryset=OrderItem.objects.select_related("product"))
+        ).get(pk=instance.pk)
+        return OrderSerializer(order).data

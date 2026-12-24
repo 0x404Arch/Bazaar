@@ -1074,6 +1074,65 @@ class SellerOrderStatusTests(OrderApiTestCase):
         self.assertEqual(order.status, Order.Status.PENDING)
 
 
+class SameOriginEnforcementTests(OrderApiTestCase):
+    def test_cross_site_checkout_is_403_and_changes_nothing(self):
+        product = self.make_product(stock=5)
+        self.client.force_authenticate(self.buyer)
+        data = {**SHIPPING, "items": [{"product_id": product.id, "quantity": 2}]}
+
+        response = self.client.post(
+            ORDERS_URL, data, format="json", HTTP_ORIGIN="http://evil.example"
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(Order.objects.count(), 0)
+        self.assertEqual(OrderItem.objects.count(), 0)
+        product.refresh_from_db()
+        self.assertEqual(product.stock, 5)
+
+    def test_cross_site_seller_status_is_403_and_changes_nothing(self):
+        product = self.make_product(stock=5)
+        order = self.place(product)
+        self.client.force_authenticate(self.seller)
+
+        response = self.client.post(
+            self.seller_status_url(order),
+            {"status": "confirmed"},
+            format="json",
+            HTTP_ORIGIN="http://evil.example",
+        )
+
+        self.assertEqual(response.status_code, 403)
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.PENDING)
+        self.assertEqual(order.items.get().status, Order.Status.PENDING)
+
+    def test_same_origin_checkout_and_status_succeed(self):
+        product = self.make_product(stock=5)
+        self.client.force_authenticate(self.buyer)
+        data = {**SHIPPING, "items": [{"product_id": product.id, "quantity": 1}]}
+
+        created = self.client.post(
+            ORDERS_URL, data, format="json", HTTP_ORIGIN="http://localhost"
+        )
+
+        self.assertEqual(created.status_code, 201)
+        product.refresh_from_db()
+        self.assertEqual(product.stock, 4)
+        order = Order.objects.get(pk=created.data["id"])
+
+        self.client.force_authenticate(self.seller)
+        updated = self.client.post(
+            self.seller_status_url(order),
+            {"status": "confirmed"},
+            format="json",
+            HTTP_ORIGIN="http://localhost",
+        )
+
+        self.assertEqual(updated.status_code, 200)
+        self.assertEqual(updated.data["status"], "confirmed")
+
+
 class PlaceOrderConcurrencyTests(TransactionTestCase):
     def setUp(self):
         # TransactionTestCase flushes tables, including the seed migration row.

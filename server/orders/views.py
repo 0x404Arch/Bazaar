@@ -6,10 +6,10 @@ from rest_framework.decorators import (
     authentication_classes,
     permission_classes,
 )
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
-from accounts.permissions import IsSeller
+from accounts.permissions import IsSeller, SameOrigin
 
 from .models import DeliveryFeeConfig, Order, OrderItem
 from .serializers import (
@@ -29,6 +29,8 @@ class OrderViewSet(
 ):
     """Buyers see only their own orders; another buyer's id is a 404."""
 
+    permission_classes = (IsAuthenticated, SameOrigin)
+
     def get_queryset(self):
         return Order.objects.filter(buyer=self.request.user).prefetch_related(
             Prefetch("items", queryset=OrderItem.objects.select_related("product"))
@@ -41,7 +43,7 @@ class OrderViewSet(
 class SellerOrderViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     """Orders containing the caller's products, including a mixed-seller order."""
 
-    permission_classes = (IsSeller,)
+    permission_classes = (IsSeller, SameOrigin)
 
     def get_queryset(self):
         seller = self.request.user

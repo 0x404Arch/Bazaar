@@ -5,13 +5,15 @@ from rest_framework.permissions import SAFE_METHODS, BasePermission
 
 
 class SameOrigin(BasePermission):
-    """Reject cross-site POSTs. Requests without an Origin header are allowed.
+    """Reject cross-site writes. Safe methods and missing Origin pass.
 
     ALLOWED_HOSTS must list explicit hostnames: leading-dot wildcards and `*`
     are not expanded by this check.
     """
 
     def has_permission(self, request, view):
+        if request.method in SAFE_METHODS:
+            return True
         origin = request.META.get("HTTP_ORIGIN")
         if origin is None:
             return True

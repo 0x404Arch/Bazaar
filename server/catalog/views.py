@@ -7,7 +7,7 @@ from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from accounts.permissions import IsSeller, IsSellerOrReadOnly
+from accounts.permissions import IsSeller, IsSellerOrReadOnly, SameOrigin
 
 from .models import LOW_STOCK_THRESHOLD, Category, Product
 from .serializers import (
@@ -26,7 +26,7 @@ class CategoryViewSet(viewsets.ReadOnlyModelViewSet):
 
 class ProductViewSet(viewsets.ModelViewSet):
     serializer_class = ProductSerializer
-    permission_classes = (IsSellerOrReadOnly,)
+    permission_classes = (IsSellerOrReadOnly, SameOrigin)
     filter_backends = (SearchFilter, OrderingFilter)
     search_fields = ("name", "description")
     ordering_fields = ("price", "name", "created_at", "stock")
@@ -86,7 +86,7 @@ class ProductViewSet(viewsets.ModelViewSet):
     def mine(self, request):
         return self.list(request)
 
-    @action(detail=True, methods=["post"], permission_classes=[IsSeller])
+    @action(detail=True, methods=["post"], permission_classes=[IsSeller, SameOrigin])
     def stock(self, request, pk=None):
         serializer = StockUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)

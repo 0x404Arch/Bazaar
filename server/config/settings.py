@@ -4,6 +4,7 @@ Every value that differs between machines comes from an environment variable.
 """
 
 import os
+import sys
 from datetime import timedelta
 from pathlib import Path
 
@@ -108,6 +109,35 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
+    "DEFAULT_THROTTLE_CLASSES": [
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
+    ],
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": "60/min",
+        "user": "120/min",
+        "login": "10/min",
+        "register": "5/min",
+        "refresh": "30/min",
+    },
+}
+
+# Throttle counters live in-process; one server is enough without Redis.
+# The anon throttle keys on DRF's get_ident: X-Forwarded-For if sent
+# (client-controlled, spoofable), else REMOTE_ADDR; best-effort. The user
+# throttle keys on the authenticated user pk. Login/register key on the
+# submitted username and refresh on the refresh token, so one shared bucket
+# cannot lock every user out and X-Forwarded-For spoofing cannot bypass them.
+# Counters are per worker and reset on restart. Tests use DummyCache so
+# counters do not leak.
+CACHES = {
+    "default": {
+        "BACKEND": (
+            "django.core.cache.backends.dummy.DummyCache"
+            if len(sys.argv) > 1 and sys.argv[1] == "test"
+            else "django.core.cache.backends.locmem.LocMemCache"
+        )
+    }
 }
 
 SIMPLE_JWT = {

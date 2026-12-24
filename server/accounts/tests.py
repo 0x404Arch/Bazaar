@@ -1,8 +1,10 @@
 from decimal import Decimal
 from types import SimpleNamespace
 
+from django.conf import settings
 from django.contrib import admin
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from rest_framework.permissions import IsAdminUser
@@ -20,8 +22,18 @@ LOGIN_URL = "/api/auth/login/"
 REFRESH_URL = "/api/auth/refresh/"
 LOGOUT_URL = "/api/auth/logout/"
 ME_URL = "/api/auth/me/"
+CATEGORIES_URL = "/api/categories/"
 
 USER_FIELDS = {"id", "username", "email", "is_seller", "is_staff"}
+
+THROTTLE_CACHES = {
+    "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}
+}
+
+
+def throttle_limit(scope):
+    rate = settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"][scope]
+    return int(rate.split("/")[0])
 
 
 class UserModelTests(TestCase):
@@ -374,6 +386,21 @@ class RegisterTests(APITestCase):
         for name in ("access_token", "refresh_token"):
             self.assertTrue(response.cookies[name]["secure"])
 
+    def test_register_non_string_username_is_400(self):
+        for username in ([], {}, True):
+            with self.subTest(username=username):
+                response = self.client.post(
+                    REGISTER_URL,
+                    {
+                        "username": username,
+                        "email": "b@example.com",
+                        "password": "S3curePass!",
+                    },
+                    format="json",
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("username", response.data)
+
 
 class LoginTests(APITestCase):
     def setUp(self):
@@ -413,6 +440,20 @@ class LoginTests(APITestCase):
         response = self.client.post(LOGIN_URL, [1, 2], format="json")
         self.assertEqual(response.status_code, 401)
         self.assertNotIn("access_token", response.cookies)
+
+    def test_non_string_username_or_password_is_401(self):
+        for body in (
+            {"username": 123, "password": "S3curePass!"},
+            {"username": "buyer", "password": 123},
+            {"username": "buyer", "password": True},
+            {"username": "buyer", "password": {"a": 1}},
+            {"username": "buyer", "password": ["x"]},
+            {"username": "buyer", "password": None},
+        ):
+            with self.subTest(body=body):
+                response = self.client.post(LOGIN_URL, body, format="json")
+                self.assertEqual(response.status_code, 401)
+                self.assertNotIn("access_token", response.cookies)
 
     def test_failed_login_returns_bearer_challenge(self):
         response = self.client.post(
@@ -607,9 +648,9 @@ class LogoutTests(APITestCase):
 
 
 class SameOriginTests(TestCase):
-    def request(self, origin=None):
+    def request(self, origin=None, method="POST"):
         meta = {} if origin is None else {"HTTP_ORIGIN": origin}
-        return SimpleNamespace(META=meta)
+        return SimpleNamespace(META=meta, method=method)
 
     def test_allows_missing_origin(self):
         self.assertTrue(SameOrigin().has_permission(self.request(), None))
@@ -624,6 +665,15 @@ class SameOriginTests(TestCase):
             with self.subTest(origin=origin):
                 self.assertFalse(
                     SameOrigin().has_permission(self.request(origin), None)
+                )
+
+    def test_allows_safe_methods_with_foreign_origin(self):
+        for method in ("GET", "HEAD", "OPTIONS"):
+            with self.subTest(method=method):
+                self.assertTrue(
+                    SameOrigin().has_permission(
+                        self.request("http://evil.example", method=method), None
+                    )
                 )
 
 
@@ -750,3 +800,350 @@ class PermissionTests(TestCase):
                 self.request(self.anonymous, "PATCH"), None, product
             )
         )
+
+
+class ThrottleCacheConfigTests(TestCase):
+    def test_test_mode_uses_dummy_cache(self):
+        self.assertEqual(
+            settings.CACHES["default"]["BACKEND"],
+            "django.core.cache.backends.dummy.DummyCache",
+        )
+
+    def test_dummy_cache_never_accumulates_throttle_counters(self):
+        User.objects.create_user(username="buyer", password="S3curePass!")
+
+        for _ in range(throttle_limit("login") + 1):
+            response = self.client.post(
+                LOGIN_URL, {"username": "buyer", "password": "wrong"}
+            )
+            self.assertEqual(response.status_code, 401)
+
+
+@override_settings(CACHES=THROTTLE_CACHES)
+class ThrottleTests(APITestCase):
+    def setUp(self):
+        cache.clear()
+
+    def tearDown(self):
+        cache.clear()
+
+    def assert_throttled(self, response):
+        self.assertEqual(response.status_code, 429)
+        self.assertIn("detail", response.data)
+        self.assertTrue(
+            str(response.data["detail"]).startswith("Request was throttled")
+        )
+
+    def test_login_scope_throttles_failed_attempts(self):
+        User.objects.create_user(username="buyer", password="S3curePass!")
+        limit = throttle_limit("login")
+
+        for attempt in range(limit):
+            response = self.client.post(
+                LOGIN_URL, {"username": "buyer", "password": "wrong"}
+            )
+            self.assertEqual(response.status_code, 401, f"attempt {attempt + 1}")
+
+        throttled = self.client.post(
+            LOGIN_URL, {"username": "buyer", "password": "wrong"}
+        )
+        self.assert_throttled(throttled)
+
+    def test_login_scope_throttles_before_a_valid_login(self):
+        User.objects.create_user(username="buyer", password="S3curePass!")
+
+        for _ in range(throttle_limit("login")):
+            self.client.post(LOGIN_URL, {"username": "buyer", "password": "wrong"})
+
+        throttled = self.client.post(
+            LOGIN_URL, {"username": "buyer", "password": "S3curePass!"}
+        )
+
+        self.assert_throttled(throttled)
+        self.assertNotIn("access_token", throttled.cookies)
+
+    def test_register_scope_throttles_after_configured_requests(self):
+        limit = throttle_limit("register")
+        payload = {
+            "username": "newbuyer",
+            "email": "b@example.com",
+            "password": "S3curePass!",
+        }
+
+        created = self.client.post(REGISTER_URL, payload)
+        self.assertEqual(created.status_code, 201)
+        for _ in range(limit - 1):
+            duplicate = self.client.post(REGISTER_URL, payload)
+            self.assertEqual(duplicate.status_code, 400)
+
+        throttled = self.client.post(REGISTER_URL, payload)
+
+        self.assert_throttled(throttled)
+        self.assertEqual(User.objects.count(), 1)
+
+    def test_refresh_scope_throttles_after_configured_requests(self):
+        User.objects.create_user(
+            username="buyer", email="b@example.com", password="S3curePass!"
+        )
+        login = self.client.post(
+            LOGIN_URL, {"username": "buyer", "password": "S3curePass!"}
+        )
+        self.assertEqual(login.status_code, 200)
+        limit = throttle_limit("refresh")
+
+        for attempt in range(limit):
+            response = self.client.post(REFRESH_URL)
+            self.assertEqual(response.status_code, 200, f"attempt {attempt + 1}")
+
+        throttled = self.client.post(REFRESH_URL)
+        self.assert_throttled(throttled)
+
+    def test_anonymous_requests_throttle_at_anon_rate(self):
+        limit = throttle_limit("anon")
+
+        for attempt in range(limit):
+            response = self.client.get(CATEGORIES_URL)
+            self.assertEqual(response.status_code, 200, f"attempt {attempt + 1}")
+
+        throttled = self.client.get(CATEGORIES_URL)
+        self.assert_throttled(throttled)
+
+    def test_authenticated_requests_throttle_at_user_rate(self):
+        buyer = User.objects.create_user(username="buyer", password="pw")
+        self.client.force_authenticate(buyer)
+        limit = throttle_limit("user")
+
+        for attempt in range(limit):
+            response = self.client.get(CATEGORIES_URL)
+            self.assertEqual(response.status_code, 200, f"attempt {attempt + 1}")
+
+        throttled = self.client.get(CATEGORIES_URL)
+        self.assert_throttled(throttled)
+
+    def test_login_limit_is_per_username(self):
+        User.objects.create_user(username="alice", password="S3curePass!")
+        User.objects.create_user(username="bob", password="S3curePass!")
+
+        for attempt in range(throttle_limit("login")):
+            response = self.client.post(
+                LOGIN_URL, {"username": "alice", "password": "wrong"}
+            )
+            self.assertEqual(response.status_code, 401, f"attempt {attempt + 1}")
+
+        throttled = self.client.post(
+            LOGIN_URL, {"username": "alice", "password": "S3curePass!"}
+        )
+        self.assert_throttled(throttled)
+
+        other = self.client.post(
+            LOGIN_URL, {"username": "bob", "password": "S3curePass!"}
+        )
+        self.assertEqual(other.status_code, 200)
+        self.assertIn("access_token", other.cookies)
+
+    def test_login_username_bucket_ignores_case_and_whitespace(self):
+        User.objects.create_user(username="alice", password="S3curePass!")
+        variants = ("alice", "ALICE", " alice ", "Alice\t", "aLiCe")
+        limit = throttle_limit("login")
+
+        for attempt in range(limit):
+            variant = variants[attempt % len(variants)]
+            response = self.client.post(
+                LOGIN_URL, {"username": variant, "password": "wrong"}
+            )
+            self.assertEqual(response.status_code, 401, f"attempt {attempt + 1}")
+
+        throttled = self.client.post(
+            LOGIN_URL, {"username": "alice", "password": "S3curePass!"}
+        )
+        self.assert_throttled(throttled)
+
+    def test_spoofed_forwarded_for_does_not_bypass_login_limit(self):
+        User.objects.create_user(username="alice", password="S3curePass!")
+
+        for attempt in range(throttle_limit("login")):
+            response = self.client.post(
+                LOGIN_URL,
+                {"username": "alice", "password": "wrong"},
+                HTTP_X_FORWARDED_FOR=f"203.0.113.{attempt + 1}",
+            )
+            self.assertEqual(response.status_code, 401, f"attempt {attempt + 1}")
+
+        throttled = self.client.post(
+            LOGIN_URL,
+            {"username": "alice", "password": "S3curePass!"},
+            HTTP_X_FORWARDED_FOR="198.51.100.99",
+        )
+        self.assert_throttled(throttled)
+
+    def test_spoofed_forwarded_for_does_not_bypass_register_limit(self):
+        payload = {
+            "username": "newbuyer",
+            "email": "b@example.com",
+            "password": "S3curePass!",
+        }
+        limit = throttle_limit("register")
+
+        created = self.client.post(
+            REGISTER_URL, payload, HTTP_X_FORWARDED_FOR="203.0.113.1"
+        )
+        self.assertEqual(created.status_code, 201)
+        for attempt in range(limit - 1):
+            duplicate = self.client.post(
+                REGISTER_URL,
+                payload,
+                HTTP_X_FORWARDED_FOR=f"203.0.113.{attempt + 2}",
+            )
+            self.assertEqual(duplicate.status_code, 400, f"attempt {attempt + 1}")
+
+        throttled = self.client.post(
+            REGISTER_URL, payload, HTTP_X_FORWARDED_FOR="198.51.100.99"
+        )
+
+        self.assert_throttled(throttled)
+        self.assertEqual(User.objects.count(), 1)
+
+        other = self.client.post(
+            REGISTER_URL,
+            {
+                "username": "another",
+                "email": "a@example.com",
+                "password": "S3curePass!",
+            },
+            HTTP_X_FORWARDED_FOR="198.51.100.99",
+        )
+        self.assertEqual(other.status_code, 201)
+        self.assertTrue(User.objects.filter(username="another").exists())
+
+    def test_refresh_limit_is_per_refresh_cookie(self):
+        User.objects.create_user(username="alice", password="S3curePass!")
+        User.objects.create_user(username="bob", password="S3curePass!")
+        alice = APIClient()
+        bob = APIClient()
+        self.assertEqual(
+            alice.post(
+                LOGIN_URL, {"username": "alice", "password": "S3curePass!"}
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            bob.post(
+                LOGIN_URL, {"username": "bob", "password": "S3curePass!"}
+            ).status_code,
+            200,
+        )
+
+        for attempt in range(throttle_limit("refresh")):
+            response = alice.post(REFRESH_URL)
+            self.assertEqual(response.status_code, 200, f"attempt {attempt + 1}")
+
+        self.assert_throttled(alice.post(REFRESH_URL))
+
+        other = bob.post(REFRESH_URL)
+        self.assertEqual(other.status_code, 200)
+        self.assertIn("access_token", other.cookies)
+
+    def test_refresh_without_cookie_is_not_throttled(self):
+        client = APIClient()
+
+        for attempt in range(throttle_limit("refresh") + 1):
+            response = client.post(REFRESH_URL)
+            self.assertEqual(response.status_code, 401, f"attempt {attempt + 1}")
+
+    def test_login_malformed_bodies_are_401_then_429(self):
+        limit = throttle_limit("login")
+        bodies = (
+            [],
+            "x",
+            1,
+            None,
+            {},
+            {"username": ""},
+            {"username": "   "},
+            {"username": 123, "password": "x"},
+        )
+        for body in bodies:
+            with self.subTest(body=body):
+                cache.clear()
+                for attempt in range(limit):
+                    response = self.client.post(LOGIN_URL, body, format="json")
+                    self.assertEqual(
+                        response.status_code, 401, f"attempt {attempt + 1}"
+                    )
+                    self.assertIn("detail", response.data)
+                    self.assertNotIn("access_token", response.cookies)
+                throttled = self.client.post(LOGIN_URL, body, format="json")
+                self.assert_throttled(throttled)
+
+    def test_login_malformed_bodies_share_one_bucket(self):
+        for attempt in range(throttle_limit("login")):
+            response = self.client.post(LOGIN_URL, {}, format="json")
+            self.assertEqual(response.status_code, 401, f"attempt {attempt + 1}")
+        throttled = self.client.post(LOGIN_URL, {"username": "   "}, format="json")
+        self.assert_throttled(throttled)
+
+    def test_register_malformed_bodies_are_400_then_429(self):
+        limit = throttle_limit("register")
+        bodies = (
+            [],
+            "x",
+            1,
+            None,
+            {},
+            {"username": ""},
+            {"username": "   "},
+            {"username": 123, "password": "x"},
+        )
+        for body in bodies:
+            with self.subTest(body=body):
+                cache.clear()
+                for attempt in range(limit):
+                    response = self.client.post(REGISTER_URL, body, format="json")
+                    self.assertEqual(
+                        response.status_code, 400, f"attempt {attempt + 1}"
+                    )
+                throttled = self.client.post(REGISTER_URL, body, format="json")
+                self.assert_throttled(throttled)
+        self.assertEqual(User.objects.count(), 0)
+
+    def test_register_malformed_bodies_share_one_bucket(self):
+        for attempt in range(throttle_limit("register")):
+            response = self.client.post(REGISTER_URL, {}, format="json")
+            self.assertEqual(response.status_code, 400, f"attempt {attempt + 1}")
+        throttled = self.client.post(
+            REGISTER_URL, {"username": 123, "password": "x"}, format="json"
+        )
+        self.assert_throttled(throttled)
+
+    def test_login_ignores_exhausted_global_anonymous_bucket(self):
+        User.objects.create_user(username="alice", password="S3curePass!")
+
+        for attempt in range(throttle_limit("anon")):
+            response = self.client.get(CATEGORIES_URL)
+            self.assertEqual(response.status_code, 200, f"attempt {attempt + 1}")
+        self.assert_throttled(self.client.get(CATEGORIES_URL))
+
+        login = self.client.post(
+            LOGIN_URL, {"username": "alice", "password": "S3curePass!"}
+        )
+        self.assertEqual(login.status_code, 200)
+        self.assertIn("access_token", login.cookies)
+
+    def test_refresh_ignores_exhausted_global_anonymous_bucket(self):
+        User.objects.create_user(username="alice", password="S3curePass!")
+        self.assertEqual(
+            self.client.post(
+                LOGIN_URL, {"username": "alice", "password": "S3curePass!"}
+            ).status_code,
+            200,
+        )
+
+        anonymous = APIClient()
+        for attempt in range(throttle_limit("anon")):
+            response = anonymous.get(CATEGORIES_URL)
+            self.assertEqual(response.status_code, 200, f"attempt {attempt + 1}")
+        self.assert_throttled(anonymous.get(CATEGORIES_URL))
+
+        refreshed = self.client.post(REFRESH_URL)
+        self.assertEqual(refreshed.status_code, 200)
+        self.assertIn("access_token", refreshed.cookies)

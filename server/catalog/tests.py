@@ -1,3 +1,4 @@
+import os
 import shutil
 import tempfile
 import threading
@@ -6,7 +7,7 @@ from io import BytesIO
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import DatabaseError, connection
+from django.db import DatabaseError, connection, transaction
 from django.test import TransactionTestCase, override_settings
 from django.urls import reverse
 from PIL import Image
@@ -64,6 +65,14 @@ def make_image(name="product.png", size=(8, 8), padding=0):
     Image.new("RGB", size, "red").save(buffer, format="PNG")
     return SimpleUploadedFile(
         name, buffer.getvalue() + b"\0" * padding, content_type="image/png"
+    )
+
+
+def make_image_with_format(name, image_format):
+    buffer = BytesIO()
+    Image.new("RGB", (8, 8), "red").save(buffer, format=image_format)
+    return SimpleUploadedFile(
+        name, buffer.getvalue(), content_type=f"image/{image_format.lower()}"
     )
 
 
@@ -1083,3 +1092,456 @@ class StockConcurrencyTests(TransactionTestCase):
         self.assertGreaterEqual(product.stock, 0)
         self.assertEqual(Order.objects.count(), 1)
         self.assertEqual(OrderItem.objects.get().quantity, 3)
+
+
+@override_settings(MEDIA_ROOT=MEDIA_ROOT)
+class SameOriginEnforcementTests(APITestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.category = Category.objects.get(slug="groceries")
+        cls.seller = User.objects.create_user(
+            username="seller", password="pw", is_seller=True
+        )
+
+    def setUp(self):
+        self.client.force_authenticate(self.seller)
+
+    def make_product(self):
+        return Product.objects.create(
+            seller=self.seller,
+            category=self.category,
+            name="Rice",
+            price=Decimal("10.00"),
+            stock=5,
+        )
+
+    def product_data(self, **overrides):
+        data = {
+            "name": "Rice",
+            "description": "Long grain",
+            "price": "12.50",
+            "stock": 7,
+            "category": self.category.id,
+        }
+        data.update(overrides)
+        return data
+
+    def test_cross_site_create_is_403_and_creates_nothing(self):
+        response = self.client.post(
+            PRODUCT_LIST_URL,
+            self.product_data(),
+            format="json",
+            HTTP_ORIGIN="http://evil.example",
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(Product.objects.exists())
+
+    def test_cross_site_patch_is_403_and_keeps_product(self):
+        product = self.make_product()
+
+        response = self.client.patch(
+            f"{PRODUCT_LIST_URL}{product.id}/",
+            {"price": "1.00"},
+            format="json",
+            HTTP_ORIGIN="http://evil.example",
+        )
+
+        self.assertEqual(response.status_code, 403)
+        product.refresh_from_db()
+        self.assertEqual(product.price, Decimal("10.00"))
+
+    def test_cross_site_delete_is_403_and_keeps_product(self):
+        product = self.make_product()
+
+        response = self.client.delete(
+            f"{PRODUCT_LIST_URL}{product.id}/",
+            HTTP_ORIGIN="http://evil.example",
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(Product.objects.filter(pk=product.pk).exists())
+
+    def test_cross_site_stock_update_is_403_and_keeps_stock(self):
+        product = self.make_product()
+
+        response = self.client.post(
+            f"{PRODUCT_LIST_URL}{product.id}/stock/",
+            {"stock": 1},
+            format="json",
+            HTTP_ORIGIN="http://evil.example",
+        )
+
+        self.assertEqual(response.status_code, 403)
+        product.refresh_from_db()
+        self.assertEqual(product.stock, 5)
+
+    def test_same_origin_writes_succeed(self):
+        created = self.client.post(
+            PRODUCT_LIST_URL,
+            self.product_data(),
+            format="json",
+            HTTP_ORIGIN="http://localhost",
+        )
+        self.assertEqual(created.status_code, 201)
+        product_id = created.data["id"]
+
+        patched = self.client.patch(
+            f"{PRODUCT_LIST_URL}{product_id}/",
+            {"price": "13.00"},
+            format="json",
+            HTTP_ORIGIN="http://localhost",
+        )
+        stock = self.client.post(
+            f"{PRODUCT_LIST_URL}{product_id}/stock/",
+            {"stock": 2},
+            format="json",
+            HTTP_ORIGIN="http://localhost",
+        )
+        deleted = self.client.delete(
+            f"{PRODUCT_LIST_URL}{product_id}/",
+            HTTP_ORIGIN="http://localhost",
+        )
+
+        self.assertEqual(patched.status_code, 200)
+        self.assertEqual(patched.data["price"], "13.00")
+        self.assertEqual(stock.status_code, 200)
+        self.assertEqual(stock.data["stock"], 2)
+        self.assertEqual(deleted.status_code, 204)
+        self.assertFalse(Product.objects.filter(pk=product_id).exists())
+
+    def test_public_reads_allow_foreign_origin(self):
+        product = self.make_product()
+        self.client.force_authenticate(user=None)
+
+        listed = self.client.get(PRODUCT_LIST_URL, HTTP_ORIGIN="http://evil.example")
+        detail = self.client.get(
+            f"{PRODUCT_LIST_URL}{product.id}/", HTTP_ORIGIN="http://evil.example"
+        )
+
+        self.assertEqual(listed.status_code, 200)
+        self.assertEqual(listed.data["count"], 1)
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.data["id"], product.id)
+
+
+@override_settings(MEDIA_ROOT=MEDIA_ROOT)
+class ImageFilenameTests(APITestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.category = Category.objects.get(slug="groceries")
+        cls.seller = User.objects.create_user(
+            username="seller", password="pw", is_seller=True
+        )
+
+    def setUp(self):
+        self.client.force_authenticate(self.seller)
+
+    def upload(self, image):
+        return self.client.post(
+            PRODUCT_LIST_URL,
+            {
+                "name": "Rice",
+                "description": "Long grain",
+                "price": "12.50",
+                "stock": 7,
+                "category": self.category.id,
+                "image": image,
+            },
+            format="multipart",
+        )
+
+    def stored_name(self, response):
+        self.assertEqual(response.status_code, 201)
+        product = Product.objects.get(pk=response.data["id"])
+        return product.image.name
+
+    def test_png_content_named_jpg_is_stored_as_png_uuid(self):
+        response = self.upload(make_image(name="My Photo.JPG"))
+
+        name = self.stored_name(response)
+        self.assertRegex(name, r"^products/[0-9a-f]{32}\.png$")
+        self.assertEqual(response.data["image_url"], f"/media/{name}")
+        self.assertTrue(os.path.exists(os.path.join(MEDIA_ROOT, name)))
+
+    def test_path_like_client_name_is_ignored(self):
+        response = self.upload(make_image(name="../../x.png"))
+
+        name = self.stored_name(response)
+        self.assertRegex(name, r"^products/[0-9a-f]{32}\.png$")
+        self.assertNotIn("..", name)
+        self.assertNotIn("x.png", name)
+
+    def test_png_bytes_named_jpg_are_stored_as_png(self):
+        name = self.stored_name(self.upload(make_image(name="photo.jpg")))
+
+        self.assertRegex(name, r"^products/[0-9a-f]{32}\.png$")
+
+    def test_jpeg_upload_is_stored_as_jpg(self):
+        response = self.upload(make_image_with_format("photo.jpg", "JPEG"))
+
+        name = self.stored_name(response)
+        self.assertRegex(name, r"^products/[0-9a-f]{32}\.jpg$")
+
+    def test_gif_upload_is_stored_as_gif(self):
+        response = self.upload(make_image_with_format("photo.gif", "GIF"))
+
+        name = self.stored_name(response)
+        self.assertRegex(name, r"^products/[0-9a-f]{32}\.gif$")
+
+    def test_webp_upload_is_stored_as_webp(self):
+        try:
+            image = make_image_with_format("photo.webp", "WEBP")
+        except (KeyError, OSError) as error:  # Pillow built without WEBP support
+            self.skipTest(f"WEBP encoding unavailable: {error}")
+
+        name = self.stored_name(self.upload(image))
+
+        self.assertRegex(name, r"^products/[0-9a-f]{32}\.webp$")
+
+    def test_two_uploads_get_different_stored_names(self):
+        first = self.upload(make_image())
+        second = self.upload(make_image())
+
+        first_name = self.stored_name(first)
+        second_name = self.stored_name(second)
+
+        self.assertRegex(first_name, r"^products/[0-9a-f]{32}\.png$")
+        self.assertRegex(second_name, r"^products/[0-9a-f]{32}\.png$")
+        self.assertNotEqual(first_name, second_name)
+
+
+@override_settings(MEDIA_ROOT=MEDIA_ROOT)
+class OrphanedImageCleanupTests(APITestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.category = Category.objects.get(slug="groceries")
+        cls.seller = User.objects.create_user(
+            username="seller", password="pw", is_seller=True
+        )
+
+    def make_product_with_image(self):
+        self.client.force_authenticate(self.seller)
+        response = self.client.post(
+            PRODUCT_LIST_URL,
+            {
+                "name": "Rice",
+                "description": "Long grain",
+                "price": "12.50",
+                "stock": 7,
+                "category": self.category.id,
+                "image": make_image(),
+            },
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 201)
+        product = Product.objects.get(pk=response.data["id"])
+        return product, product.image.name
+
+    def image_path(self, name):
+        return os.path.join(MEDIA_ROOT, name)
+
+    def test_api_delete_removes_stored_image(self):
+        product, name = self.make_product_with_image()
+        self.assertTrue(os.path.exists(self.image_path(name)))
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.delete(f"{PRODUCT_LIST_URL}{product.id}/")
+
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(Product.objects.filter(pk=product.id).exists())
+        self.assertFalse(os.path.exists(self.image_path(name)))
+
+    def test_patch_replacing_image_removes_old_file(self):
+        product, old_name = self.make_product_with_image()
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.patch(
+                f"{PRODUCT_LIST_URL}{product.id}/",
+                {"image": make_image()},
+                format="multipart",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        product.refresh_from_db()
+        new_name = product.image.name
+        self.assertNotEqual(new_name, old_name)
+        self.assertRegex(new_name, r"^products/[0-9a-f]{32}\.png$")
+        self.assertFalse(os.path.exists(self.image_path(old_name)))
+        self.assertTrue(os.path.exists(self.image_path(new_name)))
+
+    def test_patch_null_image_removes_old_file(self):
+        product, old_name = self.make_product_with_image()
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.patch(
+                f"{PRODUCT_LIST_URL}{product.id}/",
+                {"image": None},
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.data["image_url"])
+        product.refresh_from_db()
+        self.assertFalse(product.image)
+        self.assertFalse(os.path.exists(self.image_path(old_name)))
+
+    def test_patch_without_image_keeps_file(self):
+        product, name = self.make_product_with_image()
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.patch(
+                f"{PRODUCT_LIST_URL}{product.id}/",
+                {"price": "13.00"},
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(os.path.exists(self.image_path(name)))
+
+    def test_queryset_delete_removes_file(self):
+        product, name = self.make_product_with_image()
+
+        with self.captureOnCommitCallbacks(execute=True):
+            Product.objects.filter(pk=product.pk).delete()
+
+        self.assertFalse(Product.objects.filter(pk=product.pk).exists())
+        self.assertFalse(os.path.exists(self.image_path(name)))
+
+    def test_deleting_seller_cascades_and_removes_file(self):
+        product, name = self.make_product_with_image()
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.seller.delete()
+
+        self.assertFalse(Product.objects.filter(pk=product.pk).exists())
+        self.assertFalse(os.path.exists(self.image_path(name)))
+
+    def test_deleting_product_with_missing_file_is_204(self):
+        product, name = self.make_product_with_image()
+        os.remove(self.image_path(name))
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.delete(f"{PRODUCT_LIST_URL}{product.id}/")
+
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(Product.objects.filter(pk=product.id).exists())
+
+    def test_save_update_fields_keeps_file(self):
+        product, name = self.make_product_with_image()
+
+        with self.captureOnCommitCallbacks(execute=True):
+            product.price = Decimal("20.00")
+            product.save(update_fields=["price"])
+
+        self.assertTrue(os.path.exists(self.image_path(name)))
+        product.refresh_from_db()
+        self.assertEqual(product.image.name, name)
+
+    def test_rolled_back_delete_keeps_file(self):
+        product, name = self.make_product_with_image()
+        pk = product.pk
+
+        with (
+            self.captureOnCommitCallbacks(execute=True),
+            self.assertRaises(RuntimeError),
+            transaction.atomic(),
+        ):
+            product.delete()
+            raise RuntimeError("rollback")
+
+        self.assertTrue(Product.objects.filter(pk=pk).exists())
+        self.assertTrue(os.path.exists(self.image_path(name)))
+
+
+@override_settings(MEDIA_ROOT=MEDIA_ROOT)
+class DescriptionLimitTests(APITestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.category = Category.objects.get(slug="groceries")
+        cls.seller = User.objects.create_user(
+            username="seller", password="pw", is_seller=True
+        )
+
+    def setUp(self):
+        self.client.force_authenticate(self.seller)
+
+    def product_data(self, **overrides):
+        data = {
+            "name": "Rice",
+            "description": "Long grain",
+            "price": "12.50",
+            "stock": 7,
+            "category": self.category.id,
+        }
+        data.update(overrides)
+        return data
+
+    def make_product(self, description="Original"):
+        return Product.objects.create(
+            seller=self.seller,
+            category=self.category,
+            name="Rice",
+            description=description,
+            price=Decimal("10.00"),
+            stock=3,
+        )
+
+    def test_create_accepts_description_at_cap(self):
+        description = "x" * 2000
+
+        response = self.client.post(
+            PRODUCT_LIST_URL,
+            self.product_data(description=description),
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["description"], description)
+        self.assertEqual(Product.objects.get().description, description)
+
+    def test_create_over_cap_is_400_and_creates_nothing(self):
+        response = self.client.post(
+            PRODUCT_LIST_URL,
+            self.product_data(description="x" * 2001),
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("description", response.data)
+        self.assertFalse(Product.objects.exists())
+
+    def test_patch_over_cap_is_400_and_keeps_old_description(self):
+        product = self.make_product(description="Original")
+
+        response = self.client.patch(
+            f"{PRODUCT_LIST_URL}{product.id}/",
+            {"description": "x" * 2001},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("description", response.data)
+        product.refresh_from_db()
+        self.assertEqual(product.description, "Original")
+
+    def test_empty_description_is_accepted(self):
+        created = self.client.post(
+            PRODUCT_LIST_URL,
+            self.product_data(description=""),
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201)
+        self.assertEqual(created.data["description"], "")
+
+        product = self.make_product(description="Original")
+        patched = self.client.patch(
+            f"{PRODUCT_LIST_URL}{product.id}/",
+            {"description": ""},
+            format="json",
+        )
+
+        self.assertEqual(patched.status_code, 200)
+        self.assertEqual(patched.data["description"], "")
+        product.refresh_from_db()
+        self.assertEqual(product.description, "")

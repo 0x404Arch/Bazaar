@@ -44,16 +44,20 @@ All API routes are prefixed with `/api/`.
 | `/api/auth/logout/` | Delete authentication cookies |
 | `/api/auth/me/` | Get the current user |
 | `/api/categories/` | List marketplace categories |
+| `/api/categories/<id>/` | Retrieve one category |
 | `/api/products/` | Browse or manage products |
+| `/api/products/<id>/` | Retrieve, update or delete a product (owner seller) |
 | `/api/products/mine/` | List the signed-in seller's products |
 | `/api/products/<id>/stock/` | Update a seller product's stock |
 | `/api/delivery-settings/` | Read public delivery pricing |
-| `/api/orders/` | Create or list the buyer's orders |
-| `/api/orders/<id>/` | Retrieve one of the buyer's orders |
-| `/api/seller/orders/` | List orders containing the seller's items |
+| `/api/orders/` | Create, list or retrieve the buyer's own orders |
+| `/api/orders/<id>/` | Retrieve one of the buyer's own orders |
+| `/api/seller/orders/` | List orders containing the seller's items; detail `<id>/status/` action updates status |
 | `/api/seller/orders/<id>/status/` | Update a seller item's order status |
 
 The Django admin is available at `/admin/`.
+
+Uploaded product images are stored under generated names (`products/<uuid>.<ext>`), never the client filename. The extension comes from the detected image format (JPEG, PNG, GIF or WEBP). If the detected format is not one of those and the client filename extension is not `jpg`, `jpeg`, `png`, `gif` or `webp`, the stored name has no extension (`products/<uuid>`); when it is one of those, that extension is used as a fallback. Old image files are deleted when a product image is replaced or cleared, or when the product is deleted. Cleanup runs on model saves and deletes, so raw bulk updates/queries and a crash between commit and file deletion are not covered.
 
 ## Authentication
 
@@ -68,6 +72,22 @@ JWT access and refresh tokens are stored only in httpOnly cookies:
 DRF authentication reads the access cookie. Public endpoints are explicitly configured to allow anonymous access.
 
 The Next.js frontend proxies browser `/api/*` requests to this server through Docker's internal network, so Django receives the same-origin Cookie header.
+
+## Rate limits
+
+DRF throttles across scopes:
+
+- `anon`: 60/min per DRF `get_ident` key (`X-Forwarded-For` if sent, else `REMOTE_ADDR`); best-effort and spoofable
+- `user`: 120/min per authenticated user pk (best-effort)
+- `register`: 5/min per submitted username
+- `login`: 10/min per submitted username
+- `refresh`: 30/min per refresh token cookie
+
+`anon` is keyed by DRF's `get_ident`: the `X-Forwarded-For` header if present, otherwise `REMOTE_ADDR`. The Next.js proxy fills `X-Forwarded-For` with the browser address when absent but forwards a client-supplied one unchanged, so this is best-effort per forwarded IP, not a security boundary, and not one bucket shared by all anonymous visitors. `user` is keyed on the authenticated user's pk, not the IP. Register and login are keyed on the submitted username (trimmed, lowercased), and refresh on a hash of the refresh cookie, so one shared bucket does not lock out every user and spoofing `X-Forwarded-For` cannot bypass those limits. Login, register and refresh set their own `throttle_classes`, which replaces `DEFAULT_THROTTLE_CLASSES`, so they have no global ceiling beyond their per-username/per-token scopes; rotating usernames or tokens gets a fresh bucket. A trade-off is that 10 failed logins per minute can temporarily lock out a username. Requests with a missing, blank or non-string username share one bounded bucket instead of bypassing the limit, and a refresh request without the refresh cookie is not throttled. Counters live in per-process `LocMemCache`: they reset on restart and are not shared across workers. Tests use `DummyCache`.
+
+## Same-origin writes
+
+Unsafe API methods (anything except GET, HEAD and OPTIONS) require the `Origin` header's hostname to be listed in `ALLOWED_HOSTS`. List explicit hostnames only: `*` and leading-dot wildcards are not expanded by this check, and the browser-facing hostname must be included. Safe methods and requests with no `Origin` header pass.
 
 ## Checkout and stock
 

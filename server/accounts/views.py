@@ -5,6 +5,7 @@ from rest_framework.decorators import (
     api_view,
     authentication_classes,
     permission_classes,
+    throttle_classes,
 )
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.permissions import AllowAny
@@ -15,6 +16,11 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from .authentication import IgnoreAuthentication
 from .permissions import SameOrigin
 from .serializers import RegisterSerializer, UserSerializer
+from .throttles import (
+    LoginRateThrottle,
+    RefreshRateThrottle,
+    RegisterRateThrottle,
+)
 
 ACCESS_COOKIE = "access_token"
 REFRESH_COOKIE = "refresh_token"
@@ -52,6 +58,7 @@ def _set_auth_cookies(response, user):
 @api_view(["POST"])
 @authentication_classes([IgnoreAuthentication])
 @permission_classes([AllowAny, SameOrigin])
+@throttle_classes([RegisterRateThrottle])
 def register(request):
     serializer = RegisterSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
@@ -63,14 +70,15 @@ def register(request):
 @api_view(["POST"])
 @authentication_classes([IgnoreAuthentication])
 @permission_classes([AllowAny, SameOrigin])
+@throttle_classes([LoginRateThrottle])
 def login(request):
     if not isinstance(request.data, dict):
         raise AuthenticationFailed("Invalid username or password.")
-    user = authenticate(
-        request,
-        username=request.data.get("username"),
-        password=request.data.get("password"),
-    )
+    username = request.data.get("username")
+    password = request.data.get("password")
+    if not isinstance(username, str) or not isinstance(password, str):
+        raise AuthenticationFailed("Invalid username or password.")
+    user = authenticate(request, username=username, password=password)
     if user is None:
         raise AuthenticationFailed("Invalid username or password.")
     return _set_auth_cookies(Response(UserSerializer(user).data), user)
@@ -79,6 +87,7 @@ def login(request):
 @api_view(["POST"])
 @authentication_classes([IgnoreAuthentication])
 @permission_classes([AllowAny, SameOrigin])
+@throttle_classes([RefreshRateThrottle])
 def refresh(request):
     raw_token = request.COOKIES.get(REFRESH_COOKIE)
     if not raw_token:
