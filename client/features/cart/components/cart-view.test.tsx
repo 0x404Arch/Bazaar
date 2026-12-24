@@ -67,7 +67,7 @@ describe("CartView", () => {
 
     expect(
       await screen.findByRole("heading", { level: 1, name: /Your Cart/ }),
-    ).toHaveTextContent(/Your Cart\s*\(3 items\)/);
+    ).toHaveTextContent(/Your Cart\s*\(2 items\)/);
     expect(
       screen.getByRole("link", { name: /Continue Shopping/ }),
     ).toHaveAttribute("href", "/products");

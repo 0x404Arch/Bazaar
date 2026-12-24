@@ -303,6 +303,15 @@ describe("SiteHeader", () => {
           stock: 5,
           quantity: 2,
         },
+        {
+          productId: 2,
+          name: "Bananas",
+          price: "60.00",
+          imageUrl: null,
+          sellerUsername: "GreenGrocer",
+          stock: 5,
+          quantity: 1,
+        },
       ],
     });
     renderWithClient(<SiteHeader />);

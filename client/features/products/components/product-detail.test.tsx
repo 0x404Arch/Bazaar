@@ -144,34 +144,47 @@ describe("ProductDetail", () => {
     ).toHaveTextContent("Hand painted mug");
   });
 
-  it("bounds the quantity stepper by stock and adds the chosen quantity to the cart", async () => {
+  it("shows only the Add button until an item is added, then swaps in the cart-backed stepper", async () => {
     mockFetch((url) =>
       url === "/api/products/7" ? jsonResponse(product) : undefined,
     );
     renderWithClient(<ProductDetail />);
 
-    const increase = await screen.findByRole("button", {
-      name: "Increase quantity",
+    const addButton = await screen.findByRole("button", {
+      name: "Add Ceramic Mug to cart",
     });
-    const decrease = screen.getByRole("button", { name: "Decrease quantity" });
-    expect(decrease).toBeDisabled();
+    expect(readQuantity()).toBeNull();
+    expect(
+      screen.queryByRole("button", {
+        name: "Decrease quantity for Ceramic Mug",
+      }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", {
+        name: "Increase quantity for Ceramic Mug",
+      }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
 
-    fireEvent.click(increase);
-    expect(screen.getByText("2")).toBeInTheDocument();
-    fireEvent.click(increase);
-    expect(screen.getByText("3")).toBeInTheDocument();
-    expect(increase).toBeDisabled();
+    fireEvent.click(addButton);
 
-    fireEvent.click(decrease);
-    expect(screen.getByText("2")).toBeInTheDocument();
-
-    const status = screen.getByRole("status");
-    expect(status).toBeEmptyDOMElement();
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Add Ceramic Mug to cart" }),
+    expect(
+      screen.queryByRole("button", { name: "Add Ceramic Mug to cart" }),
+    ).not.toBeInTheDocument();
+    expect(readQuantity()).toBe("1");
+    expect(
+      screen.getByRole("button", {
+        name: "Decrease quantity for Ceramic Mug",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: "Increase quantity for Ceramic Mug",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Added Ceramic Mug to your cart.",
     );
-    expect(status).toHaveTextContent("Added 2 × Ceramic Mug to your cart.");
     expect(useCartStore.getState().items).toEqual([
       {
         productId: 7,
@@ -180,24 +193,130 @@ describe("ProductDetail", () => {
         imageUrl: "/media/products/mug.jpg",
         sellerUsername: "HomeEssentials",
         stock: 3,
-        quantity: 2,
+        quantity: 1,
       },
     ]);
     expect(routerMock.push).not.toHaveBeenCalled();
   });
 
-  it("adds the chosen quantity and opens the cart on Buy Now", async () => {
+  it("updates the cart quantity directly with the stepper, bounds it by stock and removes the item at zero", async () => {
     mockFetch((url) =>
       url === "/api/products/7" ? jsonResponse(product) : undefined,
     );
     renderWithClient(<ProductDetail />);
 
     fireEvent.click(
-      await screen.findByRole("button", { name: "Increase quantity" }),
+      await screen.findByRole("button", { name: "Add Ceramic Mug to cart" }),
     );
+
+    const increase = screen.getByRole("button", {
+      name: "Increase quantity for Ceramic Mug",
+    });
+    const decrease = screen.getByRole("button", {
+      name: "Decrease quantity for Ceramic Mug",
+    });
+
+    fireEvent.click(increase);
+    expect(readQuantity()).toBe("2");
+    expect(useCartStore.getState().items[0].quantity).toBe(2);
+
+    fireEvent.click(increase);
+    expect(readQuantity()).toBe("3");
+    expect(increase).toBeDisabled();
+
+    fireEvent.click(increase);
+    expect(readQuantity()).toBe("3");
+    expect(useCartStore.getState().items[0].quantity).toBe(3);
+
+    fireEvent.click(decrease);
+    expect(readQuantity()).toBe("2");
+    expect(useCartStore.getState().items[0].quantity).toBe(2);
+
+    fireEvent.click(decrease);
+    expect(readQuantity()).toBe("1");
+
+    fireEvent.click(decrease);
+    expect(useCartStore.getState().items).toEqual([]);
+    expect(readQuantity()).toBeNull();
+    expect(
+      screen.queryByRole("button", {
+        name: "Decrease quantity for Ceramic Mug",
+      }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", {
+        name: "Increase quantity for Ceramic Mug",
+      }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Add Ceramic Mug to cart" }),
+    ).toBeInTheDocument();
+  });
+
+  it("reads the current quantity from the cart store", async () => {
+    useCartStore.setState({
+      items: [
+        {
+          productId: 7,
+          name: "Ceramic Mug",
+          price: "299.00",
+          imageUrl: "/media/products/mug.jpg",
+          sellerUsername: "HomeEssentials",
+          stock: 3,
+          quantity: 2,
+        },
+      ],
+    });
+    mockFetch((url) =>
+      url === "/api/products/7" ? jsonResponse(product) : undefined,
+    );
+    renderWithClient(<ProductDetail />);
+
+    expect(
+      await screen.findByRole("button", {
+        name: "Increase quantity for Ceramic Mug",
+      }),
+    ).toBeInTheDocument();
+    expect(readQuantity()).toBe("2");
+    expect(
+      screen.queryByRole("button", { name: "Add Ceramic Mug to cart" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("adds one item and routes to the cart when Buy Now is clicked with an empty cart", async () => {
+    mockFetch((url) =>
+      url === "/api/products/7" ? jsonResponse(product) : undefined,
+    );
+    renderWithClient(<ProductDetail />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Buy Now" }));
+
+    expect(routerMock.push).toHaveBeenCalledWith("/cart");
+    expect(useCartStore.getState().items).toEqual([
+      expect.objectContaining({ productId: 7, quantity: 1 }),
+    ]);
+  });
+
+  it("routes to the cart without changing the cart when Buy Now is clicked with the item already in the cart", async () => {
+    mockFetch((url) =>
+      url === "/api/products/7" ? jsonResponse(product) : undefined,
+    );
+    renderWithClient(<ProductDetail />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Add Ceramic Mug to cart" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Increase quantity for Ceramic Mug",
+      }),
+    );
+    expect(readQuantity()).toBe("2");
+
     fireEvent.click(screen.getByRole("button", { name: "Buy Now" }));
 
     expect(routerMock.push).toHaveBeenCalledWith("/cart");
+    expect(routerMock.push).toHaveBeenCalledTimes(1);
     expect(useCartStore.getState().items).toEqual([
       expect.objectContaining({ productId: 7, quantity: 2 }),
     ]);
@@ -245,7 +364,7 @@ describe("ProductDetail", () => {
     ).toBeInTheDocument();
   });
 
-  it("resets quantity when navigating to another product", async () => {
+  it("resets the product view when navigating to another product while keeping the cart", async () => {
     const other: Product = {
       ...product,
       id: 8,
@@ -266,10 +385,15 @@ describe("ProductDetail", () => {
       await screen.findByRole("heading", { name: "Ceramic Mug" }),
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Increase quantity" }));
-    expect(
-      screen.getByText("2", { selector: 'span[aria-live="polite"]' }),
-    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Add Ceramic Mug to cart" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Increase quantity for Ceramic Mug",
+      }),
+    );
+    expect(readQuantity()).toBe("2");
 
     paramsMock.id = "8";
     rerender(<ProductDetail />);
@@ -277,12 +401,26 @@ describe("ProductDetail", () => {
     expect(
       await screen.findByRole("heading", { name: "Second Mug" }),
     ).toBeInTheDocument();
+    expect(readQuantity()).toBeNull();
     expect(
-      screen.getByText("1", { selector: 'span[aria-live="polite"]' }),
+      screen.queryByRole("button", {
+        name: "Increase quantity for Second Mug",
+      }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Add Second Mug to cart" }),
     ).toBeInTheDocument();
+
+    paramsMock.id = "7";
+    rerender(<ProductDetail />);
+
+    expect(
+      await screen.findByRole("heading", { name: "Ceramic Mug" }),
+    ).toBeInTheDocument();
+    expect(readQuantity()).toBe("2");
   });
 
-  it("disables cart actions and shows no image for an out of stock product", async () => {
+  it("disables cart actions and shows no stepper or image for an out of stock product", async () => {
     mockFetch((url) =>
       url === "/api/products/7"
         ? jsonResponse({ ...product, stock: 0, image_url: null })
@@ -299,7 +437,20 @@ describe("ProductDetail", () => {
     ).toBeDisabled();
     expect(screen.getByRole("button", { name: "Buy Now" })).toBeDisabled();
     expect(
-      screen.getByRole("button", { name: "Increase quantity" }),
-    ).toBeDisabled();
+      screen.queryByRole("button", {
+        name: "Decrease quantity for Ceramic Mug",
+      }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", {
+        name: "Increase quantity for Ceramic Mug",
+      }),
+    ).not.toBeInTheDocument();
+    expect(readQuantity()).toBeNull();
   });
 });
+
+function readQuantity(): string | null {
+  const node = document.querySelector('span[aria-live="polite"]');
+  return node?.textContent ?? null;
+}

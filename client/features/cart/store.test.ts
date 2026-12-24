@@ -105,7 +105,29 @@ describe("cart store", () => {
     expect(useCartStore.getState().items).toEqual([]);
   });
 
-  it("derives the count and subtotal from quantities and prices", () => {
+  it("shows one line per distinct product when adding 2 of one and 1 of another", () => {
+    useCartStore.getState().addItem(apple, 2);
+    useCartStore.getState().addItem(banana, 1);
+
+    expect(
+      useCartStore.getState().items.map(({ productId, quantity }) => ({
+        productId,
+        quantity,
+      })),
+    ).toEqual([
+      { productId: apple.productId, quantity: 2 },
+      { productId: banana.productId, quantity: 1 },
+    ]);
+
+    const { result } = renderHook(() => ({
+      count: useCartCount(),
+      subtotal: useCartSubtotal(),
+    }));
+    expect(result.current.count).toBe(2);
+    expect(result.current.subtotal).toBe(2 * 120 + 60.5);
+  });
+
+  it("counts distinct line items and derives subtotal from quantities and prices", () => {
     useCartStore.getState().addItem(apple, 2);
     useCartStore.getState().addItem(banana, 3);
 
@@ -116,7 +138,7 @@ describe("cart store", () => {
     }));
 
     expect(result.current.items).toHaveLength(2);
-    expect(result.current.count).toBe(5);
+    expect(result.current.count).toBe(2);
     expect(result.current.subtotal).toBe(2 * 120 + 3 * 60.5);
   });
 
@@ -159,7 +181,7 @@ describe("cart store", () => {
       count: useCartCount(),
       subtotal: useCartSubtotal(),
     }));
-    expect(result.current.count).toBe(3);
+    expect(result.current.count).toBe(2);
     expect(result.current.subtotal).toBe(2 * 120 + 60.5);
   });
 

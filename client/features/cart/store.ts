@@ -104,11 +104,9 @@ export function useCartItems(): CartItem[] {
   return useCartStore((state) => state.items);
 }
 
-/** Total number of units in the cart. */
+/** Number of distinct line items in the cart (one entry per product). */
 export function useCartCount(): number {
-  return useCartStore((state) =>
-    state.items.reduce((count, item) => count + item.quantity, 0),
-  );
+  return useCartStore((state) => state.items.length);
 }
 
 /** Estimated subtotal from the stored snapshots; the server recomputes it. */

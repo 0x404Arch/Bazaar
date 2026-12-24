@@ -164,15 +164,19 @@ export function ProductDetailSkeleton() {
 
 export function ProductDetail() {
   const params = useParams<{ id: string }>();
-  // Remount per product so quantity, notice and tab state cannot leak between products.
+  // Remount per product so notice and tab state cannot leak between products.
   return <ProductDetailFor key={params.id} id={params.id} />;
 }
 
 function ProductDetailFor({ id }: { id: string }) {
   const { data: product, isPending, isError, error, refetch } = useProduct(id);
   const addItem = useCartStore((state) => state.addItem);
+  const setCartQuantity = useCartStore((state) => state.setQuantity);
+  const quantity = useCartStore(
+    (state) =>
+      state.items.find((item) => item.productId === Number(id))?.quantity ?? 0,
+  );
   const router = useRouter();
-  const [quantity, setQuantity] = useState(1);
   const [notice, setNotice] = useState("");
   const [activeTab, setActiveTab] = useState<TabId>("description");
   const tabRefs = useRef<Partial<Record<TabId, HTMLButtonElement | null>>>({});
@@ -215,26 +219,25 @@ function ProductDetailFor({ id }: { id: string }) {
   const outOfStock = product.stock <= 0;
 
   const addToCart = () => {
-    addItem(
-      {
-        productId: product.id,
-        name: product.name,
-        price: product.price,
-        imageUrl: product.image_url,
-        sellerUsername: product.seller_username,
-        stock: product.stock,
-      },
-      quantity,
-    );
+    addItem({
+      productId: product.id,
+      name: product.name,
+      price: product.price,
+      imageUrl: product.image_url,
+      sellerUsername: product.seller_username,
+      stock: product.stock,
+    });
   };
 
   const handleAddToCart = () => {
     addToCart();
-    setNotice(`Added ${quantity} × ${product.name} to your cart.`);
+    setNotice(`Added ${product.name} to your cart.`);
   };
 
   const handleBuyNow = () => {
-    addToCart();
+    if (quantity === 0) {
+      addToCart();
+    }
     router.push("/cart");
   };
 
@@ -312,53 +315,52 @@ function ProductDetailFor({ id }: { id: string }) {
               </div>
 
               <div className="flex flex-wrap items-center gap-3">
-                <div className="flex items-center rounded-full border border-input">
+                {quantity > 0 ? (
+                  <div className="flex items-center rounded-full border border-input">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="rounded-full"
+                      aria-label={`Decrease quantity for ${product.name}`}
+                      onClick={() => setCartQuantity(product.id, quantity - 1)}
+                    >
+                      <Minus aria-hidden="true" />
+                    </Button>
+                    <span
+                      aria-live="polite"
+                      className="min-w-8 text-center text-sm font-medium"
+                    >
+                      {quantity}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="rounded-full"
+                      aria-label={`Increase quantity for ${product.name}`}
+                      disabled={quantity >= product.stock}
+                      onClick={() => setCartQuantity(product.id, quantity + 1)}
+                    >
+                      <Plus aria-hidden="true" />
+                    </Button>
+                  </div>
+                ) : (
                   <Button
                     type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="rounded-full"
-                    aria-label="Decrease quantity"
-                    disabled={outOfStock || quantity <= 1}
-                    onClick={() => setQuantity((value) => Math.max(1, value - 1))}
-                  >
-                    <Minus aria-hidden="true" />
-                  </Button>
-                  <span
-                    aria-live="polite"
-                    className="min-w-8 text-center text-sm font-medium"
-                  >
-                    {outOfStock ? 0 : quantity}
-                  </span>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="rounded-full"
-                    aria-label="Increase quantity"
-                    disabled={outOfStock || quantity >= product.stock}
-                    onClick={() =>
-                      setQuantity((value) => Math.min(product.stock, value + 1))
+                    className="h-10 rounded-md px-5"
+                    aria-label={
+                      outOfStock
+                        ? `${product.name} is out of stock`
+                        : `Add ${product.name} to cart`
                     }
+                    disabled={outOfStock}
+                    onClick={handleAddToCart}
                   >
-                    <Plus aria-hidden="true" />
+                    <ShoppingCart aria-hidden="true" />
+                    Add
                   </Button>
-                </div>
-
-                <Button
-                  type="button"
-                  className="h-10 rounded-md px-5"
-                  aria-label={
-                    outOfStock
-                      ? `${product.name} is out of stock`
-                      : `Add ${product.name} to cart`
-                  }
-                  disabled={outOfStock}
-                  onClick={handleAddToCart}
-                >
-                  <ShoppingCart aria-hidden="true" />
-                  Add
-                </Button>
+                )}
               </div>
 
               <Button

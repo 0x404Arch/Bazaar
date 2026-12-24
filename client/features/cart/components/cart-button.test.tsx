@@ -15,6 +15,16 @@ const apple: CartItem = {
   quantity: 1,
 };
 
+const banana: CartItem = {
+  productId: 4,
+  name: "Bananas (1kg)",
+  price: "60.00",
+  imageUrl: null,
+  sellerUsername: "GreenGrocer",
+  stock: 500,
+  quantity: 1,
+};
+
 beforeEach(() => {
   useCartStore.setState({ items: [] });
   window.localStorage.clear();
@@ -46,20 +56,29 @@ describe("CartButton", () => {
   });
 
   it("caps the badge at 99+ while the label keeps the real count", () => {
-    useCartStore.setState({
-      items: [{ ...apple, quantity: 120 }],
-    });
+    const items: CartItem[] = Array.from({ length: 100 }, (_, index) => ({
+      ...apple,
+      productId: index + 1,
+      name: `Product ${index + 1}`,
+      quantity: 2,
+    }));
+    useCartStore.setState({ items });
     renderWithClient(<CartButton />);
 
-    const link = screen.getByRole("link", { name: "Cart, 120 items" });
+    const link = screen.getByRole("link", { name: "Cart, 100 items" });
     expect(link).toHaveTextContent("99+");
   });
 
-  it("shows the persisted count after rehydrating from localStorage", async () => {
+  it("shows the persisted distinct item count after rehydrating from localStorage", async () => {
     window.localStorage.setItem(
       CART_STORAGE_KEY,
       JSON.stringify({
-        state: { items: [{ ...apple, quantity: 3 }] },
+        state: {
+          items: [
+            { ...apple, quantity: 3 },
+            { ...banana, quantity: 1 },
+          ],
+        },
         version: 0,
       }),
     );
@@ -68,7 +87,7 @@ describe("CartButton", () => {
     renderWithClient(<CartButton />);
 
     expect(
-      screen.getByRole("link", { name: "Cart, 3 items" }),
-    ).toHaveTextContent("3");
+      screen.getByRole("link", { name: "Cart, 2 items" }),
+    ).toHaveTextContent("2");
   });
 });
