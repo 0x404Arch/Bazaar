@@ -1,6 +1,6 @@
 # Bazaar: Architecture and System Design
 
-This document describes how Bazaar is built and how it will be deployed. Most of the code is not written yet, so everything here is the **target design**. Items marked *proposed* are not built or not final. Open decisions are listed at the end and in [ROADMAP.md](ROADMAP.md).
+This document describes how Bazaar is built and how it will be deployed. The app track (Phases 0–5) is built, and this describes the design. Where the implementation differs, the code and [README.md](../README.md) / [ROADMAP.md](../ROADMAP.md) are authoritative. Decisions are recorded in [ROADMAP.md](../ROADMAP.md).
 
 ## 1. Goals and constraints
 
@@ -35,7 +35,7 @@ flowchart LR
     buyer --> client
     seller --> client
     admin --> dadmin
-    client -->|"HTTPS JSON with JWT"| api
+    client -->|"HTTPS JSON with JWT in httpOnly cookies"| api
     api --> db
     dadmin --> db
     api --> media
@@ -43,6 +43,7 @@ flowchart LR
 
 - Buyers and sellers use the same Next.js app. One account can be both.
 - The admin onboards sellers in the Django admin.
+- The browser calls Django through the same-origin Next.js `/api/:path*` rewrite proxy, not directly. Auth tokens live in httpOnly cookies (`access_token`, `refresh_token`), never in response bodies or JavaScript-readable storage.
 - Product images live on local disk at first and move to S3 later.
 
 ## 3. Runtime view (local, Docker Compose)
@@ -61,16 +62,16 @@ flowchart LR
     end
 
     browser -->|"pages"| client
-    browser -->|"API calls from the browser"| server
-    client -->|"server-side fetches by service name"| server
+    browser -->|"API calls via same-origin /api/:path* proxy"| client
+    client -->|"proxied API calls and server-side fetches by service name"| server
     server --> db
     db --- vol
 ```
 
 | Service | Role | Notes |
 |---|---|---|
-| `client` | Serves the Next.js app | Server Components call the API over the Compose network. Browser code calls the public URL |
-| `server` | Django REST API and the Django admin | Stateless: no session state kept in the container |
+| `client` | Serves the Next.js app | Server Components call the API over the Compose network. Browser code calls the same-origin Next.js `/api/:path*` proxy, which forwards to Django |
+| `server` | Django REST API and the Django admin | No session state kept in the container; basic throttle counters are per-process in `LocMemCache`. Auth tokens live in httpOnly cookies |
 | `db` | PostgreSQL | Data lives in a volume. Deleting the volume deletes the data |
 
 ## 4. Backend architecture
@@ -92,7 +93,7 @@ flowchart TB
     models --> db[("PostgreSQL")]
 ```
 
-### Django apps (proposed)
+### Django apps
 
 ```mermaid
 flowchart LR
@@ -107,7 +108,7 @@ flowchart LR
 | `catalog` | Categories, products, images, stock updates, search and filters |
 | `orders` | Orders, order items, and the `place_order` checkout service |
 
-Dependencies point one way only (`orders` knows about `catalog`, never the reverse). The app names are a proposal and can change before the first migration.
+Dependencies point one way only (`orders` knows about `catalog`, never the reverse). These apps are implemented in `server/` as `accounts`, `catalog` and `orders`, with project settings in `config`.
 
 ### Backend rules
 
@@ -152,7 +153,7 @@ flowchart TB
 
 Server data is never copied into Zustand.
 
-## 6. Data model (proposed)
+## 6. Data model
 
 ```mermaid
 erDiagram
@@ -196,10 +197,10 @@ erDiagram
     }
 ```
 
-- `is_seller` and `is_staff` are the suggested role flags. The role model is still an open decision.
+- `is_seller` and `is_staff` are the role flags: any authenticated user is a buyer, `is_seller` marks a seller and `is_staff` marks an admin.
 - `stock` is a positive integer, so PostgreSQL rejects negative values even if the code has a bug.
 - `ORDER_ITEM.price` copies the product price at purchase time, so later price changes do not alter past orders.
-- Order statuses are not decided yet.
+- Order statuses are `pending`, `confirmed`, `shipped`, `delivered` and `cancelled`; `Order.status` is derived from its items.
 
 ## 7. Key flows
 
@@ -229,13 +230,13 @@ sequenceDiagram
     participant A as Django API
     participant D as PostgreSQL
 
-    U->>C: Enter email and password
-    C->>A: POST login
+    U->>C: Enter username and password
+    C->>A: POST login through the Next.js proxy
     A->>D: Look up the user
     D-->>A: User record
-    A-->>C: Access and refresh tokens
-    Note over C: Where the token is stored is an open decision
-    C->>A: Later requests with the access token
+    A-->>C: Set-Cookie headers for access_token and refresh_token
+    Note over C,A: Both cookies are httpOnly; tokens never appear in the response body or JS-readable storage
+    C->>A: Later requests with cookies forwarded by the proxy
     A-->>C: Data for that user and role
 ```
 
@@ -350,7 +351,7 @@ Lint and tests come first, in Phase 0. Build, push and deploy are added in step 
 | Separate Next.js and Django | Each scales and deploys on its own | Never needed for this size |
 | Modular monolith, not microservices | One database transaction is the simplest way to make checkout correct | A module needs to scale separately |
 | Row locking in PostgreSQL, not Redis | The data and the lock live in the same place | Contention shows up in measurements |
-| Stateless API with JWT | Any container can serve any request | Sessions or revocation are needed |
+| Stateless API with JWT; basic throttle counters in per-process `LocMemCache` (no Redis) | Any container can serve any request | Sessions or revocation are needed |
 | Images in object storage (S3) | Containers are disposable. Local disk does not work with more than one server container | Before running two `server` containers |
 | Same containers everywhere | What runs locally is what runs on AWS | Never |
 | AWS set up by hand | The goal is to learn each service | After the learning goals are met |
@@ -370,11 +371,6 @@ Redis or other caching, background job queues, a payment gateway, email notifica
 
 ## 11. Open decisions
 
-- **Role model:** suggested `is_seller` on the user, with the admin as `is_staff`.
-- **JWT storage in the browser.**
-- **Cart location:** browser (Zustand) or server.
-- **Order statuses.**
-- **Meaning of "purchase orders":** orders buyers place, or restock orders sellers create.
-- **Payments:** start with cash on delivery, or add a gateway.
+All decisions are made. See the "Open decisions" section of [ROADMAP.md](../ROADMAP.md).
 
 ---
