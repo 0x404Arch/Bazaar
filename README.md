@@ -6,13 +6,7 @@ Bazaar is a multi-vendor online marketplace where local sellers list products an
 
 ![Bazaar Landing Page](<docs/landingpage.png>)
 
-> It is also a learning project for **deploying on AWS**: the app starts on a single EC2 server and moves step by step to RDS, S3, CloudFront, ECS and automated deployments.
-
-**Status:** Phase 5 (polish and hardening) is complete; the wishlist was skipped by decision. Next: the AWS track (starting with D1 EC2). See [ROADMAP.md](ROADMAP.md).
-
 ## Features
-
-Built so far, in roadmap order:
 
 - Sign up and log in with JWT, with role-based access
 - Sellers create and manage their own products, images and stock
@@ -32,7 +26,7 @@ Built so far, in roadmap order:
 | Seller | Everything a buyer can, plus manage their own products, stock and received orders |
 | Admin | Onboard sellers and manage the platform through the Django admin |
 
-One account can be both buyer and seller. Only the admin is an admin.
+> One account can be both buyer and seller. Only the admin is an admin.
 
 ## Tech stack
 
