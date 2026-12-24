@@ -4,7 +4,7 @@ Order matters; there are no dates. Tick the boxes as you go.
 
 There are two tracks. The **app track** builds the product. The **AWS track** is done by hand and moves from one EC2 server to RDS, S3, CloudFront, ECS and automated deployments. Each AWS step needs something from the app track first, and the checkpoints below show where.
 
-**Current phase:** Phase 4 (Seller tools) is complete. Next: Phase 5 (Polish and hardening).
+**Current phase:** Phase 5 (Polish and hardening) is complete (wishlist skipped). Next: the AWS track, starting with D1 EC2.
 
 ---
 
@@ -81,13 +81,12 @@ Done when: a seller can see and manage everything they sell.
 
 ### Phase 5: Polish and hardening
 
-- [ ] Loading, error and empty states on every page
-- [ ] Responsive layout and an accessibility pass
-- [ ] Basic API throttling
-- [ ] Deferred catalog hardening: same-origin check on catalog writes, normalizing uploaded image filenames and cleaning up orphaned media files, and capping product description length
-- [ ] Wishlist (the heart icon in the mockup), if you still want it
-- [ ] Run `/analyse` and `/review` over the whole project, then close the gaps
-- [ ] Update `README.md` to match what was built
+- [x] Loading, error and empty states on every page
+- [x] Responsive layout and an accessibility pass
+- [x] Basic API throttling
+- [x] Deferred catalog hardening: same-origin check on catalog writes, normalizing uploaded image filenames and cleaning up orphaned media files, and capping product description length
+- [x] Run `/analyse` and `/review` over the whole project, then close the gaps
+- [x] Update `README.md` to match what was built
 
 ---
 

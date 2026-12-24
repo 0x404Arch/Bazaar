@@ -8,17 +8,20 @@ Bazaar is a multi-vendor online marketplace where local sellers list products an
 
 > It is also a learning project for **deploying on AWS**: the app starts on a single EC2 server and moves step by step to RDS, S3, CloudFront, ECS and automated deployments.
 
-**Status:** in progress, Phase 2 (catalog) is complete; Phase 3 (cart and checkout) is next. See [ROADMAP.md](ROADMAP.md).
+**Status:** Phase 5 (polish and hardening) is complete; the wishlist was skipped by decision. Next: the AWS track (starting with D1 EC2). See [ROADMAP.md](ROADMAP.md).
 
 ## Features
 
-Built so far and planned, in roadmap order:
+Built so far, in roadmap order:
 
 - Sign up and log in with JWT, with role-based access
 - Sellers create and manage their own products, images and stock
 - Browse by category, search, and view product details
 - Cart and checkout that stays correct when many buyers order at once
-- Order history for buyers, and received orders and inventory for sellers
+- Buyer order history
+- Seller received orders with status updates
+- Seller inventory with a low-stock marker
+- Admin-managed delivery fee with an optional free-delivery threshold and append-only history, with checkout totals linked to the settings row used and storefront estimates from live settings
 - Admin onboarding of sellers through the Django admin
 
 ## Roles
@@ -72,7 +75,7 @@ docker compose up -d
 docker compose exec server python manage.py createsuperuser
 ```
 
-All settings come from environment variables. `docker-compose.yml` has development defaults, so the app runs without a `.env` file. Copy `.env.example` to `.env` to override them (for example `SECRET_KEY` or `POSTGRES_PASSWORD`). Never commit `.env`.
+Database settings, `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS` and `COOKIE_SECURE` come from environment variables. Other settings (throttle rates, JWT lifetimes, page size) live in `server/config/settings.py`. `docker-compose.yml` has development defaults, so the app runs without a `.env` file. Copy `.env.example` to `.env` to override the environment variables (for example `SECRET_KEY` or `POSTGRES_PASSWORD`). Never commit `.env`.
 
 - Backend: http://localhost:8000 (Django admin at http://localhost:8000/admin/)
 - Frontend: http://localhost:3000
@@ -97,11 +100,18 @@ docker compose exec client npm run typecheck
 docker compose exec client npm run build
 ```
 
-The workflow in `.github/workflows/ci.yml` runs the same checks on every pull request.
+The workflow in `.github/workflows/ci.yml` runs the same checks plus a migration drift check (`makemigrations --check --dry-run`) on every pull request.
 
 ## Checkout and concurrency
 
 When two buyers order the last item at the same moment, only one order may succeed. Checkout runs in a single database transaction. It locks the product rows, checks stock, decrements it and creates the order. PostgreSQL is required for this: SQLite ignores row locks, so development and tests run against the PostgreSQL container. A concurrency test that buys the last item twice guards this behavior.
+
+## Rate limits and hardening
+
+- Basic API throttling: anonymous 60 requests/min, authenticated users 120/min, login 10/min per submitted username, register 5/min per submitted username, and token refresh 30/min per refresh token. Counters live in per-process `LocMemCache` (no Redis) and are best-effort behind the Next.js proxy.
+- Same-origin check on unsafe API writes: the `Origin` hostname must be in `ALLOWED_HOSTS` (no wildcards).
+- Uploaded product images are stored as `products/<uuid>.<ext>`. Old image files are deleted when a product image is replaced or cleared, or when the product is deleted (on model saves and deletes, not raw bulk updates or crashes).
+- Product descriptions are capped at 2000 characters.
 
 ## AWS learning path
 
