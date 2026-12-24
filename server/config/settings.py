@@ -32,6 +32,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "rest_framework",
+    "drf_spectacular",
     "accounts",
     "catalog",
     "orders",
@@ -107,6 +108,7 @@ REST_FRAMEWORK = {
         "accounts.authentication.CookieJWTAuthentication"
     ],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
     "DEFAULT_THROTTLE_CLASSES": [
@@ -120,6 +122,21 @@ REST_FRAMEWORK = {
         "register": "5/min",
         "refresh": "30/min",
     },
+}
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "Bazaar API",
+    "DESCRIPTION": (
+        "Multi-vendor marketplace API. Authentication uses httpOnly cookies "
+        "(access_token, refresh_token) set by /api/auth/login/. Log in first in "
+        "the same browser; the access_token cookie is then sent automatically."
+    ),
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+    # The docs are public and must not fail when a stale access_token cookie is present.
+    "SERVE_AUTHENTICATION": [],
+    "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny"],
+    "COMPONENT_SPLIT_REQUEST": True,
 }
 
 # Throttle counters live in-process; one server is enough without Redis.

@@ -30,10 +30,10 @@ class OrderItemSerializer(serializers.ModelSerializer):
         )
         read_only_fields = ("status",)
 
-    def get_image_url(self, obj):
+    def get_image_url(self, obj) -> str | None:
         return obj.product.image.url if obj.product and obj.product.image else None
 
-    def get_line_total(self, obj):
+    def get_line_total(self, obj) -> str:
         # Same string shape as the money fields, so the client parses one format.
         return f"{obj.price * obj.quantity:.2f}"
 
@@ -81,13 +81,13 @@ class SellerOrderSerializer(serializers.ModelSerializer):
             "items",
         )
 
-    def get_status(self, obj):
+    def get_status(self, obj) -> str:
         return derive_status(obj.seller_items)
 
-    def get_status_display(self, obj):
+    def get_status_display(self, obj) -> str:
         return Order.Status(derive_status(obj.seller_items)).label
 
-    def get_item_total(self, obj):
+    def get_item_total(self, obj) -> str:
         total = sum(
             (item.price * item.quantity for item in obj.seller_items),
             Decimal("0.00"),
@@ -96,7 +96,7 @@ class SellerOrderSerializer(serializers.ModelSerializer):
 
 
 class SellerStatusUpdateSerializer(serializers.Serializer):
-    status = serializers.ChoiceField(choices=Order.Status.values)
+    status = serializers.ChoiceField(choices=Order.Status.choices)
 
 
 class OrderItemInputSerializer(serializers.Serializer):

@@ -53,10 +53,10 @@ class ProductSerializer(serializers.ModelSerializer):
             "updated_at",
         )
 
-    def get_image_url(self, obj):
+    def get_image_url(self, obj) -> str | None:
         return obj.image.url if obj.image else None
 
-    def get_is_low_stock(self, obj):
+    def get_is_low_stock(self, obj) -> bool:
         return obj.stock <= LOW_STOCK_THRESHOLD
 
     def validate_image(self, image):

@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
-from rest_framework import status
+from drf_spectacular.utils import extend_schema, inline_serializer
+from rest_framework import serializers, status
 from rest_framework.decorators import (
     api_view,
     authentication_classes,
@@ -55,6 +56,11 @@ def _set_auth_cookies(response, user):
     return response
 
 
+@extend_schema(
+    request=RegisterSerializer,
+    responses={201: UserSerializer},
+    auth=[],
+)
 @api_view(["POST"])
 @authentication_classes([IgnoreAuthentication])
 @permission_classes([AllowAny, SameOrigin])
@@ -67,6 +73,17 @@ def register(request):
     return _set_auth_cookies(response, user)
 
 
+@extend_schema(
+    request=inline_serializer(
+        name="Login",
+        fields={
+            "username": serializers.CharField(),
+            "password": serializers.CharField(write_only=True),
+        },
+    ),
+    responses={200: UserSerializer},
+    auth=[],
+)
 @api_view(["POST"])
 @authentication_classes([IgnoreAuthentication])
 @permission_classes([AllowAny, SameOrigin])
@@ -84,6 +101,16 @@ def login(request):
     return _set_auth_cookies(Response(UserSerializer(user).data), user)
 
 
+@extend_schema(
+    request=None,
+    responses={
+        200: inline_serializer(
+            name="RefreshResponse",
+            fields={"detail": serializers.CharField()},
+        )
+    },
+    auth=[],
+)
 @api_view(["POST"])
 @authentication_classes([IgnoreAuthentication])
 @permission_classes([AllowAny, SameOrigin])
@@ -115,6 +142,7 @@ def refresh(request):
     return response
 
 
+@extend_schema(request=None, responses={204: None}, auth=[])
 @api_view(["POST"])
 @authentication_classes([IgnoreAuthentication])
 @permission_classes([AllowAny, SameOrigin])
@@ -125,6 +153,7 @@ def logout(request):
     return response
 
 
+@extend_schema(responses={200: UserSerializer})
 @api_view(["GET"])
 def me(request):
     return Response(UserSerializer(request.user).data)

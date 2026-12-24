@@ -1,6 +1,7 @@
 from decimal import Decimal, InvalidOperation
 
 from django.db.models import Count
+from drf_spectacular.utils import extend_schema
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.filters import OrderingFilter, SearchFilter
@@ -32,6 +33,8 @@ class ProductViewSet(viewsets.ModelViewSet):
     ordering_fields = ("price", "name", "created_at", "stock")
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return Product.objects.none()
         queryset = Product.objects.select_related("seller", "category")
         if self.action == "mine":
             queryset = queryset.filter(seller=self.request.user)
@@ -82,10 +85,12 @@ class ProductViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         serializer.save(seller=self.request.user)
 
+    @extend_schema(responses=ProductSerializer(many=True))
     @action(detail=False, methods=["get"], permission_classes=[IsSeller])
     def mine(self, request):
         return self.list(request)
 
+    @extend_schema(request=StockUpdateSerializer, responses=ProductSerializer)
     @action(detail=True, methods=["post"], permission_classes=[IsSeller, SameOrigin])
     def stock(self, request, pk=None):
         serializer = StockUpdateSerializer(data=request.data)

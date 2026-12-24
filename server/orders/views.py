@@ -1,5 +1,6 @@
 from django.db.models import Prefetch
-from rest_framework import mixins, status, viewsets
+from drf_spectacular.utils import extend_schema, extend_schema_view, inline_serializer
+from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import (
     action,
     api_view,
@@ -21,6 +22,11 @@ from .serializers import (
 from .services import update_seller_order_status
 
 
+@extend_schema_view(
+    create=extend_schema(
+        request=OrderCreateSerializer, responses={201: OrderSerializer}
+    )
+)
 class OrderViewSet(
     mixins.CreateModelMixin,
     mixins.ListModelMixin,
@@ -32,6 +38,8 @@ class OrderViewSet(
     permission_classes = (IsAuthenticated, SameOrigin)
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return Order.objects.none()
         return Order.objects.filter(buyer=self.request.user).prefetch_related(
             Prefetch("items", queryset=OrderItem.objects.select_related("product"))
         )
@@ -46,6 +54,8 @@ class SellerOrderViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     permission_classes = (IsSeller, SameOrigin)
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return Order.objects.none()
         seller = self.request.user
         filters = {"items__seller": seller}
         status_param = self.request.query_params.get("status")
@@ -63,6 +73,9 @@ class SellerOrderViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     def get_serializer_class(self):
         return SellerOrderSerializer
 
+    @extend_schema(
+        request=SellerStatusUpdateSerializer, responses=SellerOrderSerializer
+    )
     @action(detail=True, methods=["post"], url_path="status")
     def set_status(self, request, pk=None):
         serializer = SellerStatusUpdateSerializer(data=request.data)
@@ -78,6 +91,17 @@ class SellerOrderViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
 
 # No authentication on purpose: the storefront needs the fee before login, and
 # an expired cookie must not turn the estimate into a 401.
+@extend_schema(
+    responses={
+        200: inline_serializer(
+            name="DeliverySettings",
+            fields={
+                "delivery_fee": serializers.CharField(),
+                "free_delivery_above": serializers.CharField(allow_null=True),
+            },
+        )
+    }
+)
 @api_view(["GET"])
 @authentication_classes([])
 @permission_classes([AllowAny])

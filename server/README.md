@@ -36,6 +36,8 @@ Role changes take effect immediately because the server loads the user from the 
 
 All API routes are prefixed with `/api/`.
 
+Interactive API documentation is available at [http://localhost:8000/api/schema/swagger-ui/](http://localhost:8000/api/schema/swagger-ui/).
+
 | Route | Purpose |
 |---|---|
 | `/api/auth/register/` | Register an account |
