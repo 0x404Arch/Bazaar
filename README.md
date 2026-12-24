@@ -60,6 +60,10 @@ bazaar/
 The whole project runs in containers. You only need Docker and Docker Compose.
 
 ```bash
+# clone the repository
+git clone https://github.com/0x404Arch/Bazaar
+cd Bazaar
+
 # start PostgreSQL, the backend and the frontend
 docker compose up -d
 
