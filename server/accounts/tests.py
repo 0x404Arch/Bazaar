@@ -87,6 +87,29 @@ class AdminTests(TestCase):
         search = self.client.get(url, {"q": "stark"})
         self.assertEqual(list(search.context["cl"].result_list), [user])
 
+    def test_sidebar_users_link_shows_sellers_and_customers(self):
+        admin_user = User.objects.create_superuser(
+            username="admin", email="admin@example.com", password="pw"
+        )
+        User.objects.create_user(
+            username="seller", email="seller@example.com", password="pw", is_seller=True
+        )
+        customer = User.objects.create_user(
+            username="tony", email="tony@gmail.com", password="pw"
+        )
+        self.client.force_login(admin_user)
+        url = reverse("admin:accounts_user_changelist")
+
+        response = self.client.get(reverse("admin:index"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, f'href="{url}"')
+        self.assertNotContains(response, "is_seller__exact")
+
+        changelist = self.client.get(url)
+        self.assertEqual(changelist.status_code, 200)
+        self.assertIn(customer, changelist.context["cl"].result_list)
+
     def test_user_changelist_search_with_no_matches_renders_empty_table(self):
         admin_user = User.objects.create_superuser(
             username="admin", email="admin@example.com", password="pw"
@@ -257,6 +280,76 @@ class AdminTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Bazaar Admin")
         self.assertContains(response, "theme-toggle")
+
+    def assert_header_refresh_button(self, response):
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertContains(response, 'class="refresh-button"')
+        self.assertContains(response, "<svg")
+        self.assertContains(response, ">Refresh</span>")
+        self.assertContains(response, 'onclick="window.location.reload()"')
+        button = html.index('class="refresh-button"')
+        self.assertLess(html.index('<header id="header"'), button)
+        self.assertLess(button, html.index('id="user-tools"'))
+
+    def test_refresh_button_in_header_on_admin_pages(self):
+        admin_user = User.objects.create_superuser(
+            username="admin", email="admin@example.com", password="S3curePass!"
+        )
+        seller = User.objects.create_user(
+            username="seller", password="S3curePass!", is_seller=True
+        )
+        category = Category.objects.create(name="Produce", slug="produce")
+        product = Product.objects.create(
+            seller=seller,
+            category=category,
+            name="Apples",
+            price=Decimal("12.50"),
+            stock=3,
+        )
+        self.client.force_login(admin_user)
+
+        for name, args in (
+            ("admin:index", ()),
+            ("admin:catalog_product_changelist", ()),
+            ("admin:catalog_product_change", (product.pk,)),
+            ("admin:accounts_user_changelist", ()),
+        ):
+            with self.subTest(url_name=name):
+                self.assert_header_refresh_button(
+                    self.client.get(reverse(name, args=args))
+                )
+
+    def test_refresh_button_shown_on_password_change_page(self):
+        admin_user = User.objects.create_superuser(
+            username="admin", email="admin@example.com", password="S3curePass!"
+        )
+        self.client.force_login(admin_user)
+
+        response = self.client.get(reverse("admin:password_change"))
+
+        self.assert_header_refresh_button(response)
+
+    def test_dashboard_has_exactly_one_refresh_button_and_mobile_rule(self):
+        admin_user = User.objects.create_superuser(
+            username="admin", email="admin@example.com", password="S3curePass!"
+        )
+        self.client.force_login(admin_user)
+
+        response = self.client.get(reverse("admin:index"))
+        html = response.content.decode()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(html.count('onclick="window.location.reload()"'), 1)
+        self.assertEqual(html.count('class="refresh-button"'), 1)
+        self.assertIn(".refresh-button span { display: none; }", html)
+
+    def test_admin_login_page_has_no_refresh_button(self):
+        response = self.client.get(reverse("admin:login"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'class="refresh-button"')
+        self.assertNotContains(response, "window.location.reload()")
 
 
 class RegisterTests(APITestCase):

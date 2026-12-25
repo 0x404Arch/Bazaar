@@ -562,8 +562,29 @@
       background: #ea580c;
       color: #ffffff !important;
     }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
     .refresh-button {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
       cursor: pointer;
+      font-family: inherit;
+      line-height: 1.2;
+    }
+    .refresh-button svg {
+      width: 14px;
+      height: 14px;
+    }
+    .refresh-button:hover {
+      background: #9a3412;
+    }
+    .refresh-button:focus-visible {
+      outline: 2px solid var(--link-selected-fg, #ea580c);
+      outline-offset: 2px;
     }
     .metric-grid {
       display: grid;
@@ -873,6 +894,7 @@
       .sidebar-account { display: none; }
       .dashboard-heading { align-items: flex-start; flex-direction: column; }
       .dashboard-actions { align-items: flex-start; flex-direction: column; }
+      .refresh-button span { display: none; }
       .metric-grid,
       .analytics-grid { grid-template-columns: 1fr; }
     }
@@ -942,5 +964,22 @@
   </div>
   {% if user.is_anonymous %}
     {% include "admin/color_theme_toggle.html" %}
+  {% endif %}
+{% endblock %}
+
+{% block usertools %}
+  {% if has_permission %}
+    <div class="header-actions">
+      {% if 'deliveryfeeconfig' not in request.resolver_match.url_name|default:'' %}
+        <button type="button" class="refresh-button" onclick="window.location.reload()" aria-label="{% translate 'Refresh' %}" title="{% translate 'Refresh' %}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="23 4 23 10 17 10"/>
+            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+          </svg>
+          <span>{% translate 'Refresh' %}</span>
+        </button>
+      {% endif %}
+      {{ block.super }}
+    </div>
   {% endif %}
 {% endblock %}

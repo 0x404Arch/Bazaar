@@ -1805,6 +1805,30 @@ class DeliveryFeeAdminTests(TestCase):
         self.assertContains(response, "free delivery above ₹300.00")
         self.assertContains(response, "Delivery settings updated.")
 
+    def test_delivery_settings_pages_have_no_header_refresh_button(self):
+        config = DeliveryFeeConfig.current()
+        self.client.force_login(self.admin_user)
+
+        changelist = self.client.get(self.url)
+        self.assertEqual(changelist.status_code, 200)
+        self.assertContains(changelist, 'class="settings-refresh"')
+        self.assertNotContains(changelist, 'class="refresh-button"')
+        self.assertNotContains(changelist, 'onclick="window.location.reload()"')
+        self.assertContains(changelist, 'id="user-tools"')
+
+        change = self.client.get(
+            reverse("admin:orders_deliveryfeeconfig_change", args=[config.pk])
+        )
+        self.assertEqual(change.status_code, 200)
+        self.assertNotContains(change, 'class="refresh-button"')
+        self.assertNotContains(change, 'onclick="window.location.reload()"')
+        self.assertContains(change, 'id="user-tools"')
+
+        invalid = self.client.post(self.url, {"delivery_fee": "-1"})
+        self.assertEqual(invalid.status_code, 200)
+        self.assertNotContains(invalid, 'class="refresh-button"')
+        self.assertNotContains(invalid, 'onclick="window.location.reload()"')
+
 
 class OrderItemBackfillMigrationTests(TransactionTestCase):
     """0004 fills status and seller on order items that predate the migration."""

@@ -30,7 +30,7 @@
     {% endif %}
     {% if perms.accounts.view_user %}
       <p class="nav-group-title">{% translate 'Approvals' %}</p>
-      <a class="sidebar-link{% if request.resolver_match.url_name == 'accounts_user_changelist' %} active{% endif %}" href="{% url 'admin:accounts_user_changelist' %}?is_seller__exact=1" aria-label="{% translate 'Sellers & customers' %}" title="{% translate 'Sellers & customers' %}">
+      <a class="sidebar-link{% if request.resolver_match.url_name == 'accounts_user_changelist' %} active{% endif %}" href="{% url 'admin:accounts_user_changelist' %}" aria-label="{% translate 'Sellers & customers' %}" title="{% translate 'Sellers & customers' %}">
         <span class="nav-icon" aria-hidden="true">♙</span><span class="nav-label">{% translate 'Sellers & customers' %}</span>
       </a>
     {% endif %}
