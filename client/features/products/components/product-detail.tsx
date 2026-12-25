@@ -361,17 +361,16 @@ function ProductDetailFor({ id }: { id: string }) {
                     Add
                   </Button>
                 )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-10 rounded-full border-primary text-primary hover:bg-primary hover:text-primary-foreground"
+                  disabled={outOfStock}
+                  onClick={handleBuyNow}
+                >
+                  Buy Now
+                </Button>
               </div>
-
-              <Button
-                type="button"
-                variant="outline"
-                className="h-10 rounded-full border-primary text-primary hover:bg-primary hover:text-primary-foreground"
-                disabled={outOfStock}
-                onClick={handleBuyNow}
-              >
-                Buy Now
-              </Button>
 
               <p role="status" className="text-sm text-muted-foreground">
                 {notice}

@@ -1,14 +1,18 @@
 import os
+import re
 import shutil
 import tempfile
 import threading
 from decimal import Decimal
 from io import BytesIO
+from urllib.parse import parse_qs, urlsplit
 
+from django.contrib import admin
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import DatabaseError, connection, transaction
-from django.test import TransactionTestCase, override_settings
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from PIL import Image
 from rest_framework.test import APITestCase
@@ -1545,3 +1549,483 @@ class DescriptionLimitTests(APITestCase):
         self.assertEqual(patched.data["description"], "")
         product.refresh_from_db()
         self.assertEqual(product.description, "")
+
+
+class CatalogAdminTests(TestCase):
+    def setUp(self):
+        self.admin_user = User.objects.create_superuser(
+            username="catalog_admin", email="admin@example.com", password="pw"
+        )
+        self.seller = User.objects.create_user(
+            username="catalog_seller", password="pw", is_seller=True
+        )
+        self.category = Category.objects.create(name="Mugs", slug="mugs")
+        self.product = Product.objects.create(
+            seller=self.seller,
+            category=self.category,
+            name="Blue Mug",
+            price=Decimal("100.00"),
+            stock=3,
+        )
+        self.client.force_login(self.admin_user)
+
+    def add_viewer(self, codenames):
+        viewer = User.objects.create_user(
+            username="catalog_viewer", password="pw", is_staff=True
+        )
+        for codename in codenames:
+            viewer.user_permissions.add(
+                Permission.objects.get(
+                    content_type__app_label="catalog", codename=codename
+                )
+            )
+        return viewer
+
+    def test_product_changelist_actions_and_count(self):
+        Product.objects.create(
+            seller=self.seller,
+            category=self.category,
+            name="Red Mug",
+            price=Decimal("50.00"),
+            stock=10,
+        )
+        url = reverse("admin:catalog_product_changelist")
+
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "<h1>Select product to change</h1>")
+        self.assertContains(response, 'class="products-changelist"')
+        self.assertContains(response, 'class="product-result-count"')
+        self.assertContains(response, "Total Products: 2")
+        self.assertContains(response, 'class="product-action-group"')
+        self.assertContains(response, 'aria-label="Edit product"')
+        self.assertContains(response, 'aria-label="Delete product"')
+        self.assertContains(response, 'class="product-action product-action-edit"')
+        self.assertContains(response, 'class="product-action product-action-delete"')
+        self.assertContains(
+            response,
+            reverse("admin:catalog_product_change", args=(self.product.pk,)),
+        )
+        self.assertContains(
+            response,
+            reverse("admin:catalog_product_delete", args=(self.product.pk,)),
+        )
+        self.assertNotContains(response, 'name="action"')
+        self.assertIsNone(admin.site._registry[Product].list_display_links)
+        content = response.content.decode()
+        self.assertLess(
+            content.index('class="product-result-count"'),
+            content.index('<table id="result_list">'),
+        )
+        for text in ("Blue Mug", "Red Mug", "catalog_seller", "Mugs", "100.00", "3"):
+            self.assertContains(response, text)
+        self.assertEqual(response.context["cl"].result_count, 2)
+
+    def test_category_changelist_actions_and_count(self):
+        Category.objects.create(name="Plates", slug="plates")
+        expected_count = Category.objects.count()
+        url = reverse("admin:catalog_category_changelist")
+
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "<h1>Select category to change</h1>")
+        self.assertContains(response, 'class="categories-changelist"')
+        self.assertContains(response, 'class="category-result-count"')
+        self.assertContains(response, f"Total Categories: {expected_count}")
+        self.assertContains(response, 'class="category-action-group"')
+        self.assertContains(response, 'aria-label="Edit category"')
+        self.assertContains(response, 'aria-label="Delete category"')
+        self.assertContains(response, 'class="category-action category-action-edit"')
+        self.assertContains(response, 'class="category-action category-action-delete"')
+        self.assertContains(
+            response,
+            reverse("admin:catalog_category_change", args=(self.category.pk,)),
+        )
+        self.assertContains(
+            response,
+            reverse("admin:catalog_category_delete", args=(self.category.pk,)),
+        )
+        self.assertNotContains(response, 'name="action"')
+        self.assertIsNone(admin.site._registry[Category].list_display_links)
+        content = response.content.decode()
+        self.assertLess(
+            content.index('class="category-result-count"'),
+            content.index('<table id="result_list">'),
+        )
+        for text in ("Mugs", "Plates", "mugs", "plates"):
+            self.assertContains(response, text)
+        self.assertEqual(response.context["cl"].result_count, expected_count)
+
+    def test_view_only_user_does_not_see_product_action_buttons(self):
+        viewer = self.add_viewer(["view_product"])
+        self.client.force_login(viewer)
+
+        response = self.client.get(reverse("admin:catalog_product_changelist"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Total Products: 1")
+        self.assertNotContains(response, 'aria-label="Edit product"')
+        self.assertNotContains(response, 'aria-label="Delete product"')
+        self.assertNotContains(response, 'class="product-action product-action-edit"')
+        self.assertNotContains(response, 'class="product-action product-action-delete"')
+
+    def test_view_only_user_does_not_see_category_action_buttons(self):
+        viewer = self.add_viewer(["view_category"])
+        self.client.force_login(viewer)
+
+        response = self.client.get(reverse("admin:catalog_category_changelist"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, f"Total Categories: {Category.objects.count()}")
+        self.assertNotContains(response, 'aria-label="Edit category"')
+        self.assertNotContains(response, 'aria-label="Delete category"')
+        self.assertNotContains(response, 'class="category-action category-action-edit"')
+        self.assertNotContains(
+            response, 'class="category-action category-action-delete"'
+        )
+
+    def test_change_without_delete_shows_only_edit_action(self):
+        viewer = self.add_viewer(["view_product", "change_product"])
+        self.client.force_login(viewer)
+
+        response = self.client.get(reverse("admin:catalog_product_changelist"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'class="product-action product-action-edit"')
+        self.assertNotContains(response, 'aria-label="Delete product"')
+        self.assertNotContains(response, 'class="product-action product-action-delete"')
+
+    def select_html(self, response, name):
+        content = response.content.decode()
+        match = re.search(
+            rf'<select name="{re.escape(name)}"[^>]*>.*?</select>',
+            content,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(match, f"select {name} not found")
+        return match.group(0)
+
+    def options(self, response, name):
+        return re.findall(
+            r'<option value="(\d+)"( selected)?>([^<]*)</option>',
+            self.select_html(response, name),
+        )
+
+    def test_product_changelist_renders_filter_form_before_add_button(self):
+        response = self.client.get(reverse("admin:catalog_product_changelist"))
+
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        self.assertContains(response, 'name="seller__id__exact"')
+        self.assertContains(response, 'name="category__id__exact"')
+        self.assertContains(response, "Filter products by seller")
+        self.assertContains(response, "Filter products by category")
+        self.assertContains(response, "All sellers")
+        self.assertContains(response, "All categories")
+        self.assertContains(response, 'class="product-filters"')
+        tools_index = content.index('class="object-tools"')
+        filters_index = content.index('class="product-filters"')
+        seller_index = content.index('name="seller__id__exact"')
+        category_index = content.index('name="category__id__exact"')
+        add_index = content.index(reverse("admin:catalog_product_add"))
+        self.assertLess(tools_index, filters_index)
+        self.assertLess(filters_index, seller_index)
+        self.assertLess(seller_index, category_index)
+        self.assertLess(category_index, add_index)
+
+    def test_seller_filter_lists_only_sellers_ordered_by_username(self):
+        first_seller = User.objects.create_user(
+            username="aaa_seller", password="pw", is_seller=True
+        )
+        later_seller = User.objects.create_user(
+            username="zzz_seller", password="pw", is_seller=True
+        )
+        buyer = User.objects.create_user(username="catalog_buyer", password="pw")
+        Product.objects.create(
+            seller=buyer,
+            category=self.category,
+            name="Buyer Product",
+            price=Decimal("5.00"),
+            stock=1,
+        )
+
+        response = self.client.get(reverse("admin:catalog_product_changelist"))
+
+        self.assertEqual(response.status_code, 200)
+        options = self.options(response, "seller__id__exact")
+        self.assertEqual(
+            [value for value, _, _ in options],
+            [str(first_seller.pk), str(self.seller.pk), str(later_seller.pk)],
+        )
+        self.assertEqual(
+            [label for _, _, label in options],
+            ["aaa_seller", "catalog_seller", "zzz_seller"],
+        )
+        self.assertNotIn(str(buyer.pk), [value for value, _, _ in options])
+        self.assertNotIn(str(self.admin_user.pk), [value for value, _, _ in options])
+        self.assertNotIn("catalog_buyer", [label for _, _, label in options])
+        self.assertIn(
+            '<option value="">All sellers</option>',
+            self.select_html(response, "seller__id__exact"),
+        )
+
+    def test_product_changelist_filters_by_seller(self):
+        other_seller = User.objects.create_user(
+            username="other_seller", password="pw", is_seller=True
+        )
+        other_product = Product.objects.create(
+            seller=other_seller,
+            category=self.category,
+            name="Other Mug",
+            price=Decimal("10.00"),
+            stock=1,
+        )
+
+        response = self.client.get(
+            reverse("admin:catalog_product_changelist"),
+            {"seller__id__exact": self.seller.pk},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("Location", response)
+        results = [product.pk for product in response.context["cl"].result_list]
+        self.assertEqual(results, [self.product.pk])
+        self.assertNotIn(other_product.pk, results)
+
+    def test_product_changelist_filters_by_category(self):
+        plates = Category.objects.create(name="Plates", slug="plates")
+        plate = Product.objects.create(
+            seller=self.seller,
+            category=plates,
+            name="White Plate",
+            price=Decimal("20.00"),
+            stock=2,
+        )
+
+        response = self.client.get(
+            reverse("admin:catalog_product_changelist"),
+            {"category__id__exact": plates.pk},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("Location", response)
+        results = [product.pk for product in response.context["cl"].result_list]
+        self.assertEqual(results, [plate.pk])
+
+    def test_product_changelist_combines_seller_and_category_filters(self):
+        plates = Category.objects.create(name="Plates", slug="plates")
+        other_seller = User.objects.create_user(
+            username="other_seller", password="pw", is_seller=True
+        )
+        seller_plate = Product.objects.create(
+            seller=self.seller,
+            category=plates,
+            name="Seller Plate",
+            price=Decimal("20.00"),
+            stock=2,
+        )
+        other_mug = Product.objects.create(
+            seller=other_seller,
+            category=self.category,
+            name="Other Mug",
+            price=Decimal("10.00"),
+            stock=1,
+        )
+        url = reverse("admin:catalog_product_changelist")
+
+        def result_ids(params):
+            response = self.client.get(url, params)
+            self.assertEqual(response.status_code, 200)
+            return [product.pk for product in response.context["cl"].result_list]
+
+        self.assertEqual(
+            result_ids(
+                {
+                    "seller__id__exact": self.seller.pk,
+                    "category__id__exact": plates.pk,
+                }
+            ),
+            [seller_plate.pk],
+        )
+        self.assertEqual(
+            result_ids(
+                {
+                    "seller__id__exact": other_seller.pk,
+                    "category__id__exact": self.category.pk,
+                }
+            ),
+            [other_mug.pk],
+        )
+        self.assertEqual(
+            result_ids(
+                {
+                    "seller__id__exact": other_seller.pk,
+                    "category__id__exact": plates.pk,
+                }
+            ),
+            [],
+        )
+
+    def test_product_changelist_keeps_selected_filter_options(self):
+        response = self.client.get(
+            reverse("admin:catalog_product_changelist"),
+            {
+                "seller__id__exact": self.seller.pk,
+                "category__id__exact": self.category.pk,
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        seller_options = self.options(response, "seller__id__exact")
+        category_options = self.options(response, "category__id__exact")
+        self.assertEqual(
+            [value for value, selected, _ in seller_options if selected],
+            [str(self.seller.pk)],
+        )
+        self.assertEqual(
+            [value for value, selected, _ in category_options if selected],
+            [str(self.category.pk)],
+        )
+
+    def test_empty_category_filter_redirects_preserving_seller(self):
+        other_seller = User.objects.create_user(
+            username="other_seller", password="pw", is_seller=True
+        )
+        Product.objects.create(
+            seller=other_seller,
+            category=self.category,
+            name="Other Mug",
+            price=Decimal("10.00"),
+            stock=1,
+        )
+        url = reverse("admin:catalog_product_changelist")
+
+        response = self.client.get(
+            url, {"seller__id__exact": self.seller.pk, "category__id__exact": ""}
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            response["Location"], f"{url}?seller__id__exact={self.seller.pk}"
+        )
+        self.assertNotIn("e=1", response["Location"])
+        followed = self.client.get(response["Location"])
+        self.assertEqual(followed.status_code, 200)
+        results = [product.pk for product in followed.context["cl"].result_list]
+        self.assertEqual(results, [self.product.pk])
+
+    def test_empty_seller_filter_redirects_preserving_category(self):
+        plates = Category.objects.create(name="Plates", slug="plates")
+        plate = Product.objects.create(
+            seller=self.seller,
+            category=plates,
+            name="White Plate",
+            price=Decimal("20.00"),
+            stock=2,
+        )
+        url = reverse("admin:catalog_product_changelist")
+
+        response = self.client.get(
+            url, {"seller__id__exact": "", "category__id__exact": plates.pk}
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], f"{url}?category__id__exact={plates.pk}")
+        self.assertNotIn("e=1", response["Location"])
+        followed = self.client.get(response["Location"])
+        self.assertEqual(followed.status_code, 200)
+        results = [product.pk for product in followed.context["cl"].result_list]
+        self.assertEqual(results, [plate.pk])
+
+    def test_both_empty_filters_redirect_to_bare_changelist(self):
+        other_seller = User.objects.create_user(
+            username="other_seller", password="pw", is_seller=True
+        )
+        other_product = Product.objects.create(
+            seller=other_seller,
+            category=self.category,
+            name="Other Mug",
+            price=Decimal("10.00"),
+            stock=1,
+        )
+        url = reverse("admin:catalog_product_changelist")
+
+        response = self.client.get(
+            url, {"seller__id__exact": "", "category__id__exact": ""}
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], url)
+        self.assertNotIn("e=1", response["Location"])
+        followed = self.client.get(response["Location"])
+        self.assertEqual(followed.status_code, 200)
+        results = [product.pk for product in followed.context["cl"].result_list]
+        self.assertEqual(sorted(results), sorted([self.product.pk, other_product.pk]))
+
+    def test_empty_filter_redirect_preserves_unrelated_params(self):
+        url = reverse("admin:catalog_product_changelist")
+
+        response = self.client.get(
+            url,
+            {
+                "seller__id__exact": self.seller.pk,
+                "category__id__exact": "",
+                "p": "1",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        location = urlsplit(response["Location"])
+        self.assertEqual(location.path, url)
+        self.assertEqual(
+            parse_qs(location.query),
+            {"seller__id__exact": [str(self.seller.pk)], "p": ["1"]},
+        )
+        self.assertNotIn("e=1", response["Location"])
+        self.assertNotIn("category__id__exact", response["Location"])
+        followed = self.client.get(response["Location"])
+        self.assertEqual(followed.status_code, 200)
+        results = [product.pk for product in followed.context["cl"].result_list]
+        self.assertEqual(results, [self.product.pk])
+
+    def test_non_numeric_filter_value_redirects_with_error_flag(self):
+        response = self.client.get(
+            reverse("admin:catalog_product_changelist"),
+            {"seller__id__exact": "abc"},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            response["Location"],
+            f"{reverse('admin:catalog_product_changelist')}?e=1",
+        )
+
+    def test_view_only_user_sees_product_filters_without_action_buttons(self):
+        viewer = self.add_viewer(["view_product"])
+        self.client.force_login(viewer)
+
+        response = self.client.get(reverse("admin:catalog_product_changelist"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'name="seller__id__exact"')
+        self.assertContains(response, 'name="category__id__exact"')
+        self.assertContains(response, "All sellers")
+        self.assertContains(response, "All categories")
+        self.assertEqual(
+            [value for value, _, _ in self.options(response, "seller__id__exact")],
+            [str(self.seller.pk)],
+        )
+        self.assertNotContains(response, 'aria-label="Edit product"')
+        self.assertNotContains(response, 'aria-label="Delete product"')
+        self.assertNotContains(response, 'class="product-action product-action-edit"')
+        self.assertNotContains(response, 'class="product-action product-action-delete"')
+
+    def test_category_changelist_has_no_product_filters(self):
+        response = self.client.get(reverse("admin:catalog_category_changelist"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'name="seller__id__exact"')
+        self.assertNotContains(response, 'name="category__id__exact"')
+        self.assertNotContains(response, 'class="product-filters"')
