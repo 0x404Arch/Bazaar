@@ -1614,10 +1614,13 @@ class CatalogAdminTests(TestCase):
         self.assertNotContains(response, 'name="action"')
         self.assertIsNone(admin.site._registry[Product].list_display_links)
         content = response.content.decode()
+        self.assertContains(response, '<table id="result_list">')
+        self.assertNotContains(response, "No results found.")
         self.assertLess(
             content.index('class="product-result-count"'),
             content.index('<table id="result_list">'),
         )
+        self.assertContains(response, "Total Products: 2")
         for text in ("Blue Mug", "Red Mug", "catalog_seller", "Mugs", "100.00", "3"):
             self.assertContains(response, text)
         self.assertEqual(response.context["cl"].result_count, 2)
@@ -2029,3 +2032,45 @@ class CatalogAdminTests(TestCase):
         self.assertNotContains(response, 'name="seller__id__exact"')
         self.assertNotContains(response, 'name="category__id__exact"')
         self.assertNotContains(response, 'class="product-filters"')
+
+    def assert_product_table_headers(self, response):
+        content = response.content.decode()
+        self.assertContains(response, '<table id="result_list">')
+        thead = content.split("<thead>", 1)[1].split("</thead>", 1)[0]
+        for label in ("Name", "Seller", "Category", "Price", "Stock", "Actions"):
+            self.assertIn(label, thead)
+        return thead.count("<th")
+
+    def test_empty_product_changelist_renders_table_with_empty_state(self):
+        Product.objects.all().delete()
+
+        response = self.client.get(reverse("admin:catalog_product_changelist"))
+
+        self.assertEqual(response.status_code, 200)
+        column_count = self.assert_product_table_headers(response)
+        self.assertContains(
+            response,
+            f'<td colspan="{column_count}" class="empty-state">No results found.</td>',
+            html=False,
+        )
+        self.assertContains(response, "Total Products: 0")
+        self.assertEqual(response.context["cl"].result_count, 0)
+        self.assertNotContains(response, 'class="product-action-group"')
+        self.assertNotContains(response, 'aria-label="Edit product"')
+
+    def test_product_changelist_empty_after_filter_still_renders_table(self):
+        empty_seller = User.objects.create_user(
+            username="empty_seller", password="pw", is_seller=True
+        )
+
+        response = self.client.get(
+            reverse("admin:catalog_product_changelist"),
+            {"seller__id__exact": empty_seller.pk},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assert_product_table_headers(response)
+        self.assertContains(response, 'class="empty-state"')
+        self.assertContains(response, "No results found.")
+        self.assertEqual(response.context["cl"].result_count, 0)
+        self.assertNotContains(response, 'class="product-action-group"')

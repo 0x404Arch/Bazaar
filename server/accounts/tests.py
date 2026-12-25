@@ -87,6 +87,34 @@ class AdminTests(TestCase):
         search = self.client.get(url, {"q": "stark"})
         self.assertEqual(list(search.context["cl"].result_list), [user])
 
+    def test_user_changelist_search_with_no_matches_renders_empty_table(self):
+        admin_user = User.objects.create_superuser(
+            username="admin", email="admin@example.com", password="pw"
+        )
+        self.client.force_login(admin_user)
+
+        response = self.client.get(
+            reverse("admin:accounts_user_changelist"), {"q": "no-such-user"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        self.assertContains(response, '<table id="result_list">')
+        thead = content.split("<thead>", 1)[1].split("</thead>", 1)[0]
+        for label in (
+            "Username",
+            "Email address",
+            "Is seller",
+            "Staff status",
+            "Active",
+        ):
+            self.assertIn(label, thead)
+        self.assertContains(response, 'class="empty-state"')
+        self.assertContains(response, "No results found.")
+        self.assertContains(response, "Total Users: 0")
+        self.assertEqual(response.context["cl"].result_count, 0)
+        self.assertNotContains(response, 'class="user-action-group"')
+
     def test_admin_can_flip_is_seller_through_change_form(self):
         admin_user = User.objects.create_superuser(
             username="admin", email="admin@example.com", password="S3curePass!"

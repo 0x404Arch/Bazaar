@@ -1945,6 +1945,9 @@ class OrderAdminTests(TestCase):
         self.assertNotContains(response, 'name="action"')
         self.assertIsNone(admin.site._registry[Order].list_display_links)
         content = response.content.decode()
+        self.assertContains(response, '<table id="result_list">')
+        self.assertContains(response, 'class="order-result-count"')
+        self.assertNotContains(response, "No results found.")
         self.assertLess(
             content.index('class="order-result-count"'),
             content.index('<table id="result_list">'),
@@ -1974,3 +1977,19 @@ class OrderAdminTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, 'aria-label="Edit order"')
         self.assertNotContains(response, 'aria-label="Delete order"')
+
+    def test_empty_order_changelist_renders_table_with_empty_state(self):
+        response = self.client.get(reverse("admin:orders_order_changelist"))
+
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        self.assertContains(response, '<table id="result_list">')
+        thead = content.split("<thead>", 1)[1].split("</thead>", 1)[0]
+        for label in ("ID", "Buyer", "Status", "Total", "Created at", "Actions"):
+            self.assertIn(label, thead)
+        self.assertContains(response, 'class="empty-state"')
+        self.assertContains(response, "No results found.")
+        self.assertContains(response, "Total Orders: 0")
+        self.assertEqual(response.context["cl"].result_count, 0)
+        self.assertNotContains(response, 'class="order-action-group"')
+        self.assertNotContains(response, 'aria-label="Edit order"')
