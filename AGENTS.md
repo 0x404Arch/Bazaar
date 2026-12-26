@@ -19,6 +19,7 @@ Multi-vendor marketplace for local markets. Built as a project for learning AWS 
 ## Auth and roles
 
 - Roles are flags on `accounts.User`: buyer is any authenticated user, seller is `is_seller`, admin is `is_staff`. One account can be both buyer and seller. The admin onboards sellers by ticking `is_seller` in Django admin.
+- Vendor staff: a seller can grant an existing non-seller account a `VendorStaff` membership (one per account) with `manage_products` and/or `manage_orders`. The membership's seller is the `seller` FK, and the account's effective `staff_permissions` appear in `/api/auth/me/` (empty for sellers, plain buyers and admins). Staff can use the seller product/inventory/order endpoints their permissions allow for that seller; `/api/seller/overview/` and `/api/seller/staff/` stay owner-only.
 - Auth is JWT via `djangorestframework-simplejwt`. Access and refresh tokens live only in httpOnly cookies (`access_token`, `refresh_token`), `SameSite=Lax`, path `/`, and `Secure` when `COOKIE_SECURE=1` (production). No tokens in JavaScript-accessible storage or response bodies.
 - The browser talks to Django through the same-origin Next.js `/api/:path*` rewrite proxy, which forwards the `Cookie` header. Because cookie auth replaces DRF's session/header auth, DRF's CSRF check does not apply; the guards are same-origin through the Next proxy, `SameSite=Lax`, and `Secure` in production.
 - Authentication loads the user from the database per request, so admin role changes take effect immediately (tokens carry no role claims).

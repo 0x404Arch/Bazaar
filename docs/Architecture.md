@@ -21,6 +21,7 @@ Who uses the system and what it talks to.
 flowchart LR
     buyer([Buyer])
     seller([Seller])
+    staff([Vendor staff])
     admin([Admin])
 
     subgraph bazaar["Bazaar"]
@@ -34,6 +35,7 @@ flowchart LR
 
     buyer --> client
     seller --> client
+    staff --> client
     admin --> dadmin
     client -->|"HTTPS JSON with JWT in httpOnly cookies"| api
     api --> db
@@ -42,6 +44,7 @@ flowchart LR
 ```
 
 - Buyers and sellers use the same Next.js app. One account can be both.
+- A seller can add an existing non-seller account as vendor staff with `manage_products` and/or `manage_orders`; staff use the same app and only the seller tools their permissions allow.
 - The admin onboards sellers in the Django admin.
 - The browser calls Django through the same-origin Next.js `/api/:path*` rewrite proxy, not directly. Auth tokens live in httpOnly cookies (`access_token`, `refresh_token`), never in response bodies or JavaScript-readable storage.
 - Product images live on local disk at first and move to S3 later.
@@ -104,7 +107,7 @@ flowchart LR
 
 | App | Responsibility |
 |---|---|
-| `accounts` | Custom user model, seller flag, register, login and token endpoints |
+| `accounts` | Custom user model, seller flag, vendor staff membership and permissions, register, login and token endpoints |
 | `catalog` | Categories, products, images, stock updates, search and filters |
 | `orders` | Orders, order items, and the `place_order` checkout service |
 
@@ -141,7 +144,7 @@ flowchart TB
 | Orders | A buyer's history |
 | Login and register | JWT sign-in |
 | Become a seller | Entry point for the admin onboarding |
-| Seller dashboard | Products, inventory, received orders |
+| Seller dashboard | `/seller/overview`, `/seller/products`, `/seller/inventory`, `/seller/orders`, `/seller/staff` (products/inventory need `manage_products`, orders needs `manage_orders`; overview and staff are owner-only) |
 
 ### Where state lives
 
@@ -162,6 +165,8 @@ erDiagram
     USER ||--o{ ORDER : places
     ORDER ||--|{ ORDER_ITEM : contains
     PRODUCT ||--o{ ORDER_ITEM : "ordered as"
+    USER ||--o{ VENDOR_STAFF : "seller of"
+    USER ||--o| VENDOR_STAFF : "is staff as"
 
     USER {
         int id PK
@@ -195,9 +200,18 @@ erDiagram
         int quantity
         decimal price
     }
+    VENDOR_STAFF {
+        int id PK
+        int seller_id FK
+        int user_id FK
+        json permissions
+        datetime created_at
+    }
 ```
 
 - `is_seller` and `is_staff` are the role flags: any authenticated user is a buyer, `is_seller` marks a seller and `is_staff` marks an admin.
+- `VENDOR_STAFF` grants one non-seller account (`user_id`, unique) a subset of `manage_products` and `manage_orders` for one seller (`seller_id`). The server checks the seller's permissions on each request; `/api/seller/overview/` and `/api/seller/staff/` are owner-only.
+- `USER.staff_permissions` in `/api/auth/me/` exposes the effective vendor staff permissions for UI gating; it is derived from `VENDOR_STAFF` and is empty for sellers, plain buyers and admins.
 - `stock` is a positive integer, so PostgreSQL rejects negative values even if the code has a bug.
 - `ORDER_ITEM.price` copies the product price at purchase time, so later price changes do not alter past orders.
 - Order statuses are `pending`, `confirmed`, `shipped`, `delivered` and `cancelled`; `Order.status` is derived from its items.
@@ -219,7 +233,7 @@ flowchart TD
     own -- "No" --> ok
 ```
 
-The server is the only real check. The UI hides actions by role for convenience.
+The server is the only real check. The UI hides actions by role for convenience. Seller endpoints additionally allow a vendor staff member whose `VENDOR_STAFF` permissions include the action; overview and staff management also check seller ownership, so staff receive 403 there.
 
 ### Login
 

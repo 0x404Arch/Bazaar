@@ -76,6 +76,7 @@ Goal: sellers can run their shop.
 - [x] Orders received by a seller, with status updates
 - [x] Purchase orders (confirm what this means first, see Open decisions)
 - [x] Delivery Fee Configuration & History (Control Panel): admin-managed global delivery fee with optional free-delivery threshold, append-only history, checkout totals linked to the settings row used, storefront estimates read live settings
+- [x] Seller dashboard overview (`GET /api/seller/overview/`) and vendor staff management (My Staff tab: add, edit permissions, remove; RBAC for `manage_products` and `manage_orders`)
 
 Done when: a seller can see and manage everything they sell.
 
@@ -113,7 +114,7 @@ Rules for every step: no secrets in the repo, least-privilege access, and rememb
 
 Decide these before the phase that needs them.
 
-- **Role model** (Phase 1): decided. Roles are flags on `accounts.User`: seller is `is_seller`, admin is `is_staff`; any authenticated user is a buyer. See "Auth and roles" in `AGENTS.md`.
+- **Role model** (Phase 1): decided. Roles are flags on `accounts.User`: seller is `is_seller`, admin is `is_staff`; any authenticated user is a buyer. A seller can also add non-seller accounts as vendor staff (`VendorStaff`) with `manage_products` and/or `manage_orders` permissions; overview and staff management remain owner-only. See "Auth and roles" in `AGENTS.md`.
 - **JWT storage in the browser** (Phase 1): decided. Tokens live only in httpOnly cookies (`access_token`, `refresh_token`), never in JavaScript-readable storage or response bodies. See "Auth and roles" in `AGENTS.md`.
 - **Cart location** (Phase 3): decided. The cart lives in the browser in Zustand (persisted to `localStorage`); checkout sends only product ids and quantities, and the server recomputes every price and total inside the locked transaction.
 - **Order statuses** (Phase 3): decided. `pending`, `confirmed`, `shipped`, `delivered`, `cancelled`. Checkout creates `pending` items; sellers progress their own `OrderItem`s through allowed transitions; `Order.status` is derived from the items (least advanced non-cancelled status, or `cancelled` when all are cancelled). Cancelling restores stock.
