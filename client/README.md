@@ -66,7 +66,7 @@ e2e/                  End-to-end test documentation
 
 ## Development
 
-Run the full Bazaar stack from the repository root:
+Run the full Bazaar stack from the repository root after creating `.env` from `.env.example` with `SECRET_KEY` and `POSTGRES_PASSWORD` filled in (see the root [README.md](../README.md#getting-started)):
 
 ```bash
 docker compose up -d

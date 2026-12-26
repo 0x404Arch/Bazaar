@@ -15,6 +15,10 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = os.environ.get("SECRET_KEY")
 if not SECRET_KEY:
     raise ImproperlyConfigured("SECRET_KEY environment variable is not set")
+if SECRET_KEY == "dev-insecure-secret-key-change-in-production":
+    raise ImproperlyConfigured(
+        "SECRET_KEY is the old example value; generate a new one with `openssl rand -hex 32`"
+    )
 
 DEBUG = os.environ.get("DEBUG", "0") == "1"
 
@@ -68,12 +72,20 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
+POSTGRES_PASSWORD = os.environ.get("POSTGRES_PASSWORD")
+if not POSTGRES_PASSWORD:
+    raise ImproperlyConfigured("POSTGRES_PASSWORD environment variable is not set")
+if not DEBUG and POSTGRES_PASSWORD == "bazaar":
+    raise ImproperlyConfigured(
+        "POSTGRES_PASSWORD is the insecure example value; set a real password"
+    )
+
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": os.environ.get("POSTGRES_DB", "bazaar"),
         "USER": os.environ.get("POSTGRES_USER", "bazaar"),
-        "PASSWORD": os.environ.get("POSTGRES_PASSWORD", "bazaar"),
+        "PASSWORD": POSTGRES_PASSWORD,
         "HOST": os.environ.get("POSTGRES_HOST", "localhost"),
         "PORT": os.environ.get("POSTGRES_PORT", "5432"),
     }
@@ -162,5 +174,5 @@ SIMPLE_JWT = {
     "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
 }
 
-# Cookies are only marked Secure when served over HTTPS. Off for local dev.
-COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "0") == "1"
+# Cookies are only marked Secure when served over HTTPS. On by default unless DEBUG=1.
+COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "0" if DEBUG else "1") == "1"

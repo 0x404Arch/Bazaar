@@ -64,6 +64,12 @@ The whole project runs in containers. You only need Docker and Docker Compose.
 git clone https://github.com/0x404Arch/Bazaar
 cd Bazaar
 
+# create your local .env, then fill in SECRET_KEY and POSTGRES_PASSWORD
+cp .env.example .env
+
+# generate a value for each secret (run twice) and paste the values into .env
+openssl rand -hex 32
+
 # start PostgreSQL, the backend and the frontend
 docker compose up -d
 
@@ -73,7 +79,11 @@ docker compose up -d
 docker compose exec server python manage.py createsuperuser
 ```
 
-Database settings, `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS` and `COOKIE_SECURE` come from environment variables. Other settings (throttle rates, JWT lifetimes, page size) live in `server/config/settings.py`. `docker-compose.yml` has development defaults, so the app runs without a `.env` file. Copy `.env.example` to `.env` to override the environment variables (for example `SECRET_KEY` or `POSTGRES_PASSWORD`). Never commit `.env`.
+Database settings, `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS` and `COOKIE_SECURE` come from environment variables. Other settings (throttle rates, JWT lifetimes, page size) live in `server/config/settings.py`. `docker-compose.yml` has no secret defaults: Compose refuses to start when `SECRET_KEY` or `POSTGRES_PASSWORD` is missing from `.env`. `DEBUG` defaults to `0` and `COOKIE_SECURE` defaults to `1`; `.env.example` sets the local-development values, which are not for production (production needs `DEBUG=0` and `COOKIE_SECURE=1`). Never commit `.env`.
+
+If an existing local `postgres_data` volume was initialized with an old password, either run `docker compose down -v` once (local development data is disposable) or keep the old value as `POSTGRES_PASSWORD` in your `.env`.
+
+An existing local `.env` that still has the old placeholder `SECRET_KEY=dev-insecure-secret-key-change-in-production` must be updated with a newly generated key; settings now reject it and the server will crash-loop otherwise.
 
 - Backend: http://localhost:8000 (Django admin at http://localhost:8000/admin/)
 - Frontend: http://localhost:3000

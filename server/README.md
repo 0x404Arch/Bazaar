@@ -125,7 +125,7 @@ Cancellation restores stock for cancelled items. Delivery settings are append-on
 
 ## Development
 
-Run the full stack from the repository root:
+Run the full stack from the repository root. Create a `.env` and fill in `SECRET_KEY` and `POSTGRES_PASSWORD` first (see the root [README.md](../README.md#getting-started); `openssl rand -hex 32` generates a value): Compose refuses to start without them.
 
 ```bash
 docker compose up -d
@@ -148,19 +148,19 @@ docker compose exec server python manage.py migrate
 
 ## Environment variables
 
-| Variable | Development default |
+| Variable | Default |
 |---|---|
-| `SECRET_KEY` | Development-only insecure key |
-| `DEBUG` | `1` |
+| `SECRET_KEY` | Required; no default (`openssl rand -hex 32`) |
+| `DEBUG` | `0` |
 | `ALLOWED_HOSTS` | `localhost,127.0.0.1,server` |
 | `POSTGRES_DB` | `bazaar` |
 | `POSTGRES_USER` | `bazaar` |
-| `POSTGRES_PASSWORD` | `bazaar` |
+| `POSTGRES_PASSWORD` | Required; no default (`openssl rand -hex 32`) |
 | `POSTGRES_HOST` | `db` |
 | `POSTGRES_PORT` | `5432` |
-| `COOKIE_SECURE` | `0` |
+| `COOKIE_SECURE` | `1` in Compose; in `settings.py` with the variable unset, `0` when `DEBUG=1` and `1` otherwise |
 
-These values are supplied by Docker Compose with development defaults. Override them through a repository-root `.env` for local configuration; never commit secrets.
+These values are supplied by Docker Compose from the repository-root `.env`; `.env.example` holds the local-development values. `SECRET_KEY` and `POSTGRES_PASSWORD` have no default and Compose refuses to start without them. Never commit `.env`.
 
 ## Tests and quality checks
 

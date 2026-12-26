@@ -500,6 +500,7 @@ class RegisterTests(APITestCase):
         self.assertFalse(user.is_staff)
         self.assertFalse(user.is_superuser)
 
+    @override_settings(COOKIE_SECURE=False)
     def test_register_cookies_are_not_secure_by_default(self):
         response = self.client.post(
             REGISTER_URL,
@@ -628,6 +629,7 @@ class LoginTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("access_token", response.cookies)
 
+    @override_settings(COOKIE_SECURE=False)
     def test_login_cookies_are_not_secure_by_default(self):
         response = self.client.post(
             LOGIN_URL, {"username": "buyer", "password": "S3curePass!"}
