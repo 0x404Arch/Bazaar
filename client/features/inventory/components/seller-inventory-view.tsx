@@ -360,7 +360,7 @@ function InventoryContent() {
 
 export function SellerInventoryView() {
   return (
-    <SellerGate>
+    <SellerGate requires="manage_products">
       <InventoryContent />
     </SellerGate>
   );

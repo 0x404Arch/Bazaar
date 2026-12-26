@@ -19,6 +19,7 @@ const alice = {
   email: "alice@example.com",
   is_seller: false,
   is_staff: false,
+  staff_permissions: [],
 };
 
 beforeEach(() => {
@@ -47,6 +48,78 @@ describe("UserMenu", () => {
     });
     expect(trigger).toHaveAttribute("aria-haspopup", "menu");
     expect(screen.queryByRole("link", { name: "Log in" })).not.toBeInTheDocument();
+  });
+
+  it("hides the seller dashboard entry for buyers", async () => {
+    mockFetch((url) => (url === "/api/auth/me" ? jsonResponse(alice) : undefined));
+    renderWithClient(<UserMenu />);
+
+    const trigger = await screen.findByRole("button", {
+      name: "Account menu for alice",
+    });
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
+
+    expect(await screen.findByText("Signed in as alice")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("menuitem", { name: /seller dashboard/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("sends sellers to the overview from the seller dashboard entry", async () => {
+    mockFetch((url) =>
+      url === "/api/auth/me"
+        ? jsonResponse({ ...alice, is_seller: true })
+        : undefined,
+    );
+    renderWithClient(<UserMenu />);
+
+    const trigger = await screen.findByRole("button", {
+      name: "Account menu for alice",
+    });
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
+
+    expect(
+      await screen.findByRole("menuitem", { name: /seller dashboard/i }),
+    ).toHaveAttribute("href", "/seller/overview");
+  });
+
+  it("sends product staff to their first permitted tab", async () => {
+    mockFetch((url) =>
+      url === "/api/auth/me"
+        ? jsonResponse({
+            ...alice,
+            staff_permissions: ["manage_products", "manage_orders"],
+          })
+        : undefined,
+    );
+    renderWithClient(<UserMenu />);
+
+    const trigger = await screen.findByRole("button", {
+      name: "Account menu for alice",
+    });
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
+
+    expect(
+      await screen.findByRole("menuitem", { name: /seller dashboard/i }),
+    ).toHaveAttribute("href", "/seller/products");
+  });
+
+  it("sends order-only staff to the orders tab", async () => {
+    mockFetch((url) =>
+      url === "/api/auth/me"
+        ? jsonResponse({ ...alice, staff_permissions: ["manage_orders"] })
+        : undefined,
+    );
+    renderWithClient(<UserMenu />);
+
+    const trigger = await screen.findByRole("button", {
+      name: "Account menu for alice",
+    });
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
+
+    expect(
+      await screen.findByRole("menuitem", { name: /seller dashboard/i }),
+    ).toHaveAttribute("href", "/seller/orders");
   });
 
   it("offers a retry when loading the account fails", async () => {

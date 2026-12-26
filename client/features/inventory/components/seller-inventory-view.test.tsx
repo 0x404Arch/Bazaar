@@ -12,6 +12,7 @@ const seller: User = {
   email: "fresh@example.com",
   is_seller: true,
   is_staff: false,
+  staff_permissions: [],
 };
 
 const buyer: User = { ...seller, is_seller: false };
@@ -87,6 +88,49 @@ describe("SellerInventoryView", () => {
     expect(
       screen.queryByLabelText("Low stock only"),
     ).not.toBeInTheDocument();
+  });
+
+  it("lets vendor staff with manage_products manage inventory", async () => {
+    const staff: User = {
+      ...buyer,
+      staff_permissions: ["manage_products"],
+    };
+    mockFetch((url) => {
+      if (url === "/api/auth/me") return jsonResponse(staff);
+      if (url === "/api/products/mine?ordering=stock") {
+        return jsonResponse(page([apple]));
+      }
+      return undefined;
+    });
+    renderWithClient(<SellerInventoryView />);
+
+    expect(await screen.findByText("Fresh Apples")).toBeInTheDocument();
+    expect(
+      screen.getByLabelText("Stock for Fresh Apples"),
+    ).toBeInTheDocument();
+  });
+
+  it("explains to vendor staff without manage_products that they lack access", async () => {
+    const staff: User = {
+      ...buyer,
+      staff_permissions: ["manage_orders"],
+    };
+    const fetchMock = mockFetch((url) =>
+      url === "/api/auth/me" ? jsonResponse(staff) : undefined,
+    );
+    renderWithClient(<SellerInventoryView />);
+
+    expect(
+      await screen.findByText("You don't have access to this section"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "How to become a seller" }),
+    ).not.toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(([url]) =>
+        String(url).startsWith("/api/products/mine"),
+      ),
+    ).toBe(false);
   });
 
   it("offers a retry when the seller account fails to load", async () => {

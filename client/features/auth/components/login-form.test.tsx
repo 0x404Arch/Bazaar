@@ -19,6 +19,7 @@ const alice: User = {
   email: "alice@example.com",
   is_seller: false,
   is_staff: false,
+  staff_permissions: [],
 };
 
 async function fill(username: string, password: string) {

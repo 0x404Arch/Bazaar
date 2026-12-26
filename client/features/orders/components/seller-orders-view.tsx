@@ -387,7 +387,7 @@ function SellerOrdersContent() {
 
 export function SellerOrdersView() {
   return (
-    <SellerGate>
+    <SellerGate requires="manage_orders">
       <SellerOrdersContent />
     </SellerGate>
   );

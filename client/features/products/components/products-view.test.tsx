@@ -1,9 +1,14 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProductsView } from "./products-view";
 import type { Category, Product } from "@/features/products/types";
 import type { Paginated } from "@/shared/lib/api";
-import { jsonResponse, mockFetch, renderWithClient } from "@/test/utils";
+import {
+  jsonResponse,
+  mockFetch,
+  renderWithClient,
+  type FetchHandler,
+} from "@/test/utils";
 
 const { routerMock, searchParamsMock } = vi.hoisted(() => ({
   routerMock: { push: vi.fn(), replace: vi.fn() },
@@ -45,6 +50,22 @@ function page<T>(
   return { count: results.length, next: null, previous: null, results, ...extra };
 }
 
+/** ProductsView also checks the session for the "Become a Seller" promo. */
+function mockProductsFetch(handler: FetchHandler) {
+  return mockFetch((url, init) => {
+    if (url === "/api/auth/me") {
+      return jsonResponse(
+        { detail: "Authentication credentials were not provided." },
+        401,
+      );
+    }
+    if (url === "/api/auth/refresh") {
+      return jsonResponse({ detail: "Refresh token missing." }, 401);
+    }
+    return handler(url, init);
+  });
+}
+
 beforeEach(() => {
   routerMock.push.mockClear();
   searchParamsMock.current = new URLSearchParams();
@@ -59,7 +80,7 @@ describe("ProductsView", () => {
     searchParamsMock.current = new URLSearchParams(
       "search=mug&category=home-living&page=2",
     );
-    const fetchMock = mockFetch((url) => {
+    const fetchMock = mockProductsFetch((url) => {
       if (url === "/api/categories") {
         return jsonResponse(page(categories));
       }
@@ -118,7 +139,7 @@ describe("ProductsView", () => {
 
   it("omits the search bar and category chip navigation", async () => {
     searchParamsMock.current = new URLSearchParams("category=fashion&page=2");
-    mockFetch((url) => {
+    mockProductsFetch((url) => {
       if (url === "/api/categories") {
         return jsonResponse(page(categories));
       }
@@ -153,7 +174,7 @@ describe("ProductsView", () => {
   });
 
   it("opens the mobile filters and sorting popup", async () => {
-    mockFetch((url) => {
+    mockProductsFetch((url) => {
       if (url === "/api/categories") {
         return jsonResponse(page(categories));
       }
@@ -206,7 +227,7 @@ describe("ProductsView", () => {
     searchParamsMock.current = new URLSearchParams(
       "search=mug&category=fashion&page=2",
     );
-    mockFetch((url) => {
+    mockProductsFetch((url) => {
       if (url === "/api/categories") {
         return jsonResponse(page(categories));
       }
@@ -232,7 +253,7 @@ describe("ProductsView", () => {
 
   it("filters by the price range radios and sends min/max price", async () => {
     searchParamsMock.current = new URLSearchParams("min_price=101&max_price=500");
-    const fetchMock = mockFetch((url) => {
+    const fetchMock = mockProductsFetch((url) => {
       if (url === "/api/categories") {
         return jsonResponse(page(categories));
       }
@@ -260,7 +281,7 @@ describe("ProductsView", () => {
 
   it("applies in-stock filters from the URL", async () => {
     searchParamsMock.current = new URLSearchParams("in_stock=true");
-    const fetchMock = mockFetch((url) => {
+    const fetchMock = mockProductsFetch((url) => {
       if (url === "/api/categories") {
         return jsonResponse(page(categories));
       }
@@ -282,7 +303,7 @@ describe("ProductsView", () => {
 
   it("changes the sort order in the URL", async () => {
     searchParamsMock.current = new URLSearchParams("category=fashion");
-    mockFetch((url) => {
+    mockProductsFetch((url) => {
       if (url === "/api/categories") {
         return jsonResponse(page(categories));
       }
@@ -305,7 +326,7 @@ describe("ProductsView", () => {
     searchParamsMock.current = new URLSearchParams(
       "seller=FreshMart&category=fashion&search=mug&ordering=-price",
     );
-    const fetchMock = mockFetch((url) => {
+    const fetchMock = mockProductsFetch((url) => {
       if (url === "/api/categories") {
         return jsonResponse(page(categories));
       }
@@ -337,7 +358,7 @@ describe("ProductsView", () => {
     searchParamsMock.current = new URLSearchParams(
       "category=fashion,home-living",
     );
-    mockFetch((url) => {
+    mockProductsFetch((url) => {
       if (url === "/api/categories") {
         return jsonResponse(page(categories));
       }
@@ -362,7 +383,7 @@ describe("ProductsView", () => {
   });
 
   it("shows honest rating, seller promo and out-of-stock states", async () => {
-    mockFetch((url) => {
+    mockProductsFetch((url) => {
       if (url === "/api/categories") {
         return jsonResponse(page(categories));
       }
@@ -382,9 +403,7 @@ describe("ProductsView", () => {
     expect(within(rating).queryByRole("radio")).not.toBeInTheDocument();
 
     expect(
-      screen
-        .getByText("Become a Seller")
-        .parentElement,
+      (await screen.findByText("Become a Seller")).parentElement,
     ).toHaveClass("hidden", "lg:block");
     expect(
       screen.getByText("Start your online store with Bazaar"),
@@ -395,9 +414,46 @@ describe("ProductsView", () => {
     );
   });
 
+  it("hides the seller promo for signed-in sellers", async () => {
+    const seller = {
+      id: 2,
+      username: "FreshMart",
+      email: "fresh@example.com",
+      is_seller: true,
+      is_staff: false,
+      staff_permissions: [],
+    };
+    mockFetch((url) => {
+      if (url === "/api/categories") {
+        return jsonResponse(page(categories));
+      }
+      if (url === "/api/products") {
+        return jsonResponse(page([product]));
+      }
+      if (url === "/api/auth/me") {
+        return jsonResponse(seller);
+      }
+      return undefined;
+    });
+    const { queryClient } = renderWithClient(<ProductsView />);
+
+    expect(await screen.findByText("Ceramic Mug")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(queryClient.getQueryData(["me"])).toEqual(seller),
+    );
+
+    expect(screen.queryByText("Become a Seller")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Start your online store with Bazaar"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Register Now" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("shows an empty state with a way to clear filters", async () => {
     searchParamsMock.current = new URLSearchParams("search=zzz");
-    mockFetch((url) => {
+    mockProductsFetch((url) => {
       if (url === "/api/categories") {
         return jsonResponse(page(categories));
       }
@@ -419,7 +475,7 @@ describe("ProductsView", () => {
     searchParamsMock.current = new URLSearchParams(
       "search=mug&category=home-living&page=9",
     );
-    mockFetch((url) => {
+    mockProductsFetch((url) => {
       if (url === "/api/categories") {
         return jsonResponse(page(categories));
       }
@@ -445,7 +501,7 @@ describe("ProductsView", () => {
 
   it("treats a 404 on page 1 as a load error, not an out-of-range page", async () => {
     searchParamsMock.current = new URLSearchParams();
-    mockFetch((url) => {
+    mockProductsFetch((url) => {
       if (url === "/api/categories") {
         return jsonResponse(page(categories));
       }
@@ -467,7 +523,7 @@ describe("ProductsView", () => {
 
   it("offers a retry when loading products fails", async () => {
     let attempts = 0;
-    mockFetch((url) => {
+    mockProductsFetch((url) => {
       if (url === "/api/categories") {
         return jsonResponse(page(categories));
       }

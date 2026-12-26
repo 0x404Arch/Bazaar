@@ -2,11 +2,19 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { meKey, useLogin, useLogout, useMe, useRegister } from "./hooks";
+import {
+  meKey,
+  useLogin,
+  useLogout,
+  useMe,
+  useRegister,
+  useShowBecomeSeller,
+} from "./hooks";
 import type { User } from "./types";
 import {
   createTestQueryClient,
   jsonResponse,
+  mockAnonymousSession,
   mockFetch,
   noContentResponse,
 } from "@/test/utils";
@@ -17,6 +25,7 @@ const user: User = {
   email: "alice@example.com",
   is_seller: false,
   is_staff: false,
+  staff_permissions: [],
 };
 
 function wrapperFor() {
@@ -76,6 +85,70 @@ describe("useMe", () => {
 
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(result.current.data).toBeUndefined();
+  });
+});
+
+describe("useShowBecomeSeller", () => {
+  it("stays hidden while the session is loading", () => {
+    mockFetch((url) =>
+      url === "/api/auth/me"
+        ? new Promise<Response>(() => {})
+        : undefined,
+    );
+    const { wrapper } = wrapperFor();
+
+    const { result } = renderHook(() => useShowBecomeSeller(), { wrapper });
+
+    expect(result.current).toBe(false);
+  });
+
+  it("shows for anonymous visitors once the session settles", async () => {
+    mockAnonymousSession();
+    const { wrapper } = wrapperFor();
+
+    const { result } = renderHook(() => useShowBecomeSeller(), { wrapper });
+
+    await waitFor(() => expect(result.current).toBe(true));
+  });
+
+  it("shows for signed-in buyers", async () => {
+    mockFetch((url) =>
+      url === "/api/auth/me" ? jsonResponse(user) : undefined,
+    );
+    const { wrapper } = wrapperFor();
+
+    const { result } = renderHook(() => useShowBecomeSeller(), { wrapper });
+
+    await waitFor(() => expect(result.current).toBe(true));
+  });
+
+  it("hides for sellers", async () => {
+    const seller: User = { ...user, is_seller: true };
+    mockFetch((url) =>
+      url === "/api/auth/me" ? jsonResponse(seller) : undefined,
+    );
+    const { queryClient, wrapper } = wrapperFor();
+
+    const { result } = renderHook(() => useShowBecomeSeller(), { wrapper });
+
+    await waitFor(() => expect(queryClient.getQueryData(meKey)).toEqual(seller));
+    expect(result.current).toBe(false);
+  });
+
+  it("hides when loading the session fails", async () => {
+    mockFetch((url) =>
+      url === "/api/auth/me"
+        ? jsonResponse({ detail: "boom" }, 500)
+        : undefined,
+    );
+    const { queryClient, wrapper } = wrapperFor();
+
+    const { result } = renderHook(() => useShowBecomeSeller(), { wrapper });
+
+    await waitFor(() =>
+      expect(queryClient.getQueryState(meKey)?.status).toBe("error"),
+    );
+    expect(result.current).toBe(false);
   });
 });
 

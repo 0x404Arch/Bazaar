@@ -5,7 +5,21 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { DropdownMenu } from "radix-ui";
 import { useLogout, useMe } from "@/features/auth/hooks";
+import type { User } from "@/features/auth/types";
 import { Button } from "@/shared/components/ui/button";
+
+function dashboardHref(user: User): string | null {
+  if (user.is_seller) {
+    return "/seller/overview";
+  }
+  if (user.staff_permissions.includes("manage_products")) {
+    return "/seller/products";
+  }
+  if (user.staff_permissions.includes("manage_orders")) {
+    return "/seller/orders";
+  }
+  return null;
+}
 
 const triggerClass =
   "flex items-center gap-1 rounded-full p-0.5 text-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring";
@@ -55,6 +69,8 @@ export function UserMenu() {
     );
   }
 
+  const dashboard = dashboardHref(user);
+
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
@@ -93,11 +109,11 @@ export function UserMenu() {
               My orders
             </Link>
           </DropdownMenu.Item>
-          {user.is_seller ? (
+          {dashboard ? (
             <DropdownMenu.Item asChild className={menuItemClass}>
-              <Link href="/seller/products">
+              <Link href={dashboard}>
                 <Store aria-hidden="true" />
-                My products
+                Seller dashboard
               </Link>
             </DropdownMenu.Item>
           ) : null}

@@ -24,6 +24,15 @@ export function useMe() {
 }
 
 /**
+ * Whether to offer the "Become a Seller" entry. Hidden until the session is
+ * known, and for anyone who is already a seller.
+ */
+export function useShowBecomeSeller(): boolean {
+  const me = useMe();
+  return me.isSuccess && !me.data?.is_seller;
+}
+
+/**
  * Writes the session state. Cancels any in-flight /me fetch first so a stale
  * anonymous answer cannot overwrite a fresh login (or logout).
  */

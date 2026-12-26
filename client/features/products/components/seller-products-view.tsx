@@ -650,7 +650,7 @@ export function SellerProductsView() {
   const [editing, setEditing] = useState<Product | null>(null);
 
   return (
-    <SellerGate>
+    <SellerGate requires="manage_products">
       <div className="flex flex-col gap-8 lg:grid lg:grid-cols-[1.1fr_1fr] lg:items-start">
         <section
           aria-label="Your listings"

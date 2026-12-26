@@ -1,5 +1,8 @@
+"use client";
+
 import { AtSign, Camera, Globe, Play, ShoppingBag } from "lucide-react";
 import Link from "next/link";
+import { useShowBecomeSeller } from "@/features/auth/hooks";
 
 const footerLinks = [
   { href: "/about", label: "About Us" },
@@ -12,6 +15,11 @@ const footerLinks = [
 const socialIcons = [Globe, Camera, Play, AtSign];
 
 export function SiteFooter() {
+  const showBecomeSeller = useShowBecomeSeller();
+  const links = showBecomeSeller
+    ? footerLinks
+    : footerLinks.filter((link) => link.href !== "/become-seller");
+
   return (
     <footer className="mt-auto border-t bg-background">
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-8 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
@@ -39,7 +47,7 @@ export function SiteFooter() {
 
         <nav aria-label="Footer">
           <ul className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
-            {footerLinks.map((link, index) => (
+            {links.map((link, index) => (
               <li key={link.href} className="flex items-center gap-3">
                 {index > 0 ? (
                   <span aria-hidden="true" className="text-border">

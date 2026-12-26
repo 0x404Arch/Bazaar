@@ -20,6 +20,22 @@ const categories = [
   { id: 2, name: "Fashion", slug: "fashion" },
 ];
 
+const seller = {
+  id: 2,
+  username: "FreshMart",
+  email: "fresh@example.com",
+  is_seller: true,
+  is_staff: false,
+  staff_permissions: [],
+};
+
+const categoriesPage = {
+  count: categories.length,
+  next: null,
+  previous: null,
+  results: categories,
+};
+
 function mockHeaderSession() {
   return mockFetch((url) => {
     if (url === "/api/categories") {
@@ -62,10 +78,9 @@ describe("SiteHeader", () => {
       "/",
     );
     expect(screen.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Become a Seller" })).toHaveAttribute(
-      "href",
-      "/become-seller",
-    );
+    expect(
+      await screen.findByRole("link", { name: "Become a Seller" }),
+    ).toHaveAttribute("href", "/become-seller");
     expect(
       screen.getByRole("searchbox", { name: "Search products" }),
     ).toHaveAttribute("placeholder", "Search for products…");
@@ -75,6 +90,61 @@ describe("SiteHeader", () => {
       "href",
       "/login",
     );
+  });
+
+  it("hides the Become a Seller entry while the session is loading", async () => {
+    let releaseMe!: (response: Response) => void;
+    const mePending = new Promise<Response>((resolve) => {
+      releaseMe = resolve;
+    });
+    mockFetch((url) => {
+      if (url === "/api/categories") return jsonResponse(categoriesPage);
+      if (url === "/api/auth/me") return mePending;
+      if (url === "/api/auth/refresh") {
+        return jsonResponse({ detail: "Refresh token missing." }, 401);
+      }
+      return undefined;
+    });
+    renderWithClient(<SiteHeader />);
+
+    expect(
+      screen.queryByRole("link", { name: "Become a Seller" }),
+    ).not.toBeInTheDocument();
+
+    releaseMe(
+      jsonResponse(
+        { detail: "Authentication credentials were not provided." },
+        401,
+      ),
+    );
+    expect(
+      await screen.findByRole("link", { name: "Become a Seller" }),
+    ).toHaveAttribute("href", "/become-seller");
+  });
+
+  it("hides the Become a Seller entry for sellers", async () => {
+    mockFetch((url) => {
+      if (url === "/api/categories") return jsonResponse(categoriesPage);
+      if (url === "/api/auth/me") return jsonResponse(seller);
+      return undefined;
+    });
+    renderWithClient(<SiteHeader />);
+
+    expect(
+      await screen.findByRole("button", {
+        name: "Account menu for FreshMart",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Become a Seller" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    const popup = await screen.findByRole("dialog", { name: "Menu" });
+    const nav = within(popup).getByRole("navigation", { name: "Mobile" });
+    expect(
+      within(nav).queryByRole("link", { name: "Become a Seller" }),
+    ).not.toBeInTheDocument();
   });
 
   it("submits the header search to the products page", () => {
@@ -116,7 +186,7 @@ describe("SiteHeader", () => {
       "page",
     );
     expect(
-      within(nav).getByRole("link", { name: "Become a Seller" }),
+      await within(nav).findByRole("link", { name: "Become a Seller" }),
     ).toHaveAttribute("href", "/become-seller");
     expect(
       within(nav).getByRole("link", { name: "All products" }),

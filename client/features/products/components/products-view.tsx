@@ -15,6 +15,7 @@ import { useState, type ReactNode } from "react";
 import { ProductCard } from "./product-card";
 import { Button } from "@/shared/components/ui/button";
 import { ApiError } from "@/shared/lib/api";
+import { useShowBecomeSeller } from "@/features/auth/hooks";
 import { useCategories, useProducts } from "@/features/products/hooks";
 
 const PAGE_SIZE = 20;
@@ -190,6 +191,7 @@ export function ProductsView() {
   const selectedSlugs = category ? category.split(",") : [];
 
   const categories = useCategories();
+  const showBecomeSeller = useShowBecomeSeller();
   const products = useProducts({
     category,
     search,
@@ -398,26 +400,28 @@ export function ProductsView() {
             }`,
           )}
 
-          <div className="hidden rounded-2xl bg-primary/10 p-4 ring-1 ring-primary/10 lg:block">
-            <span className="flex size-10 items-center justify-center rounded-xl bg-card text-primary shadow-sm">
-              <Store className="size-5" aria-hidden="true" />
-            </span>
-            <p className="mt-3 text-sm font-semibold">Become a Seller</p>
-            <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-              Start your online store with Bazaar
-            </p>
-            <Button
-              asChild
-              variant="outline"
-              size="sm"
-              className="mt-3 rounded-full border-primary text-primary hover:bg-primary hover:text-primary-foreground"
-            >
-              <Link href="/become-seller">
-                Register Now
-                <ArrowRight aria-hidden="true" />
-              </Link>
-            </Button>
-          </div>
+          {showBecomeSeller ? (
+            <div className="hidden rounded-2xl bg-primary/10 p-4 ring-1 ring-primary/10 lg:block">
+              <span className="flex size-10 items-center justify-center rounded-xl bg-card text-primary shadow-sm">
+                <Store className="size-5" aria-hidden="true" />
+              </span>
+              <p className="mt-3 text-sm font-semibold">Become a Seller</p>
+              <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                Start your online store with Bazaar
+              </p>
+              <Button
+                asChild
+                variant="outline"
+                size="sm"
+                className="mt-3 rounded-full border-primary text-primary hover:bg-primary hover:text-primary-foreground"
+              >
+                <Link href="/become-seller">
+                  Register Now
+                  <ArrowRight aria-hidden="true" />
+                </Link>
+              </Button>
+            </div>
+          ) : null}
         </aside>
 
         <div className="flex min-w-0 flex-col gap-4">

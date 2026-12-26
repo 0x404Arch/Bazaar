@@ -27,9 +27,11 @@ The Next.js frontend for Bazaar, a multi-vendor marketplace for local markets. I
 | `/orders` | Buyer order history |
 | `/orders/[id]` | Buyer order details |
 | `/become-seller` | Seller onboarding page |
+| `/seller/overview` | Seller dashboard overview (owner only) |
 | `/seller/products` | Seller product management |
 | `/seller/inventory` | Seller inventory |
 | `/seller/orders` | Orders received by the seller |
+| `/seller/staff` | Vendor staff and permissions (owner only) |
 | `/about`, `/contact`, `/help` | Marketplace information pages |
 
 ## API and authentication
@@ -53,6 +55,7 @@ features/cart/        Cart Zustand store
 features/products/    Product client features
 features/inventory/   Seller inventory features
 features/orders/      Buyer and seller order features
+features/seller/      Seller dashboard overview and staff management
 shared/components/    Shared UI components
 shared/hooks/         Shared React hooks
 shared/lib/           API and utility helpers

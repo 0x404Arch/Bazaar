@@ -28,6 +28,7 @@ const buyer: User = {
   email: "alice@example.com",
   is_seller: false,
   is_staff: false,
+  staff_permissions: [],
 };
 
 const apple: CartItem = {

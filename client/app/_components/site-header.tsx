@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { CartButton } from "@/features/cart/components/cart-button";
 import { CategoriesMenu } from "@/features/products/components/categories-menu";
+import { BecomeSellerLink } from "./become-seller-link";
 import { NavLinks, NavLinksWithPath } from "./nav-links";
 import { Input } from "@/shared/components/ui/input";
 import { UserMenu } from "@/features/auth/components/user-menu";
@@ -10,7 +11,7 @@ import { MobileNav } from "./mobile-nav";
 
 export function SiteHeader() {
   return (
-    <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85">
+    <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/85">
       <div className="mx-auto flex h-16 w-full max-w-7xl items-center gap-4 px-4 sm:px-6 lg:gap-6">
         <Link
           href="/"
@@ -35,12 +36,7 @@ export function SiteHeader() {
             <NavLinksWithPath />
           </Suspense>
           <CategoriesMenu />
-          <Link
-            href="/become-seller"
-            className="flex items-center self-stretch py-5 text-sm font-medium transition-colors hover:text-primary"
-          >
-            Become a Seller
-          </Link>
+          <BecomeSellerLink className="flex items-center self-stretch py-5 text-sm font-medium transition-colors hover:text-primary" />
         </nav>
 
         {/* Native GET form: works without client JS and lands on /products?search=… */}

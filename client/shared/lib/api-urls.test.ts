@@ -21,6 +21,8 @@ describe("API_URLS", () => {
       expect(API_URLS.products.mine).toBe("/api/products/mine");
       expect(API_URLS.orders.collection).toBe("/api/orders");
       expect(API_URLS.sellerOrders.collection).toBe("/api/seller/orders");
+      expect(API_URLS.sellerOverview).toBe("/api/seller/overview");
+      expect(API_URLS.sellerStaff.collection).toBe("/api/seller/staff");
       expect(API_URLS.deliverySettings).toBe("/api/delivery-settings");
     });
   });
@@ -49,6 +51,13 @@ describe("API_URLS", () => {
         "/api/seller/orders/abc/status/",
       );
     });
+
+    it("builds seller staff detail paths for numeric and string ids", () => {
+      expect(API_URLS.sellerStaff.detail(4)).toBe("/api/seller/staff/4");
+      expect(API_URLS.sellerStaff.detail("abc")).toBe(
+        "/api/seller/staff/abc",
+      );
+    });
   });
 
   it("generates only /api/ paths", () => {
@@ -71,6 +80,10 @@ describe("API_URLS", () => {
       API_URLS.sellerOrders.collection,
       API_URLS.sellerOrders.status(9),
       API_URLS.sellerOrders.status("abc"),
+      API_URLS.sellerOverview,
+      API_URLS.sellerStaff.collection,
+      API_URLS.sellerStaff.detail(4),
+      API_URLS.sellerStaff.detail("abc"),
       API_URLS.deliverySettings,
     ];
 

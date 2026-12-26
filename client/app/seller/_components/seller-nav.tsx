@@ -3,13 +3,36 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useMe } from "@/features/auth/hooks";
+import type { StaffPermission, User } from "@/features/auth/types";
 import { cn } from "@/shared/lib/utils";
 
-const sellerLinks = [
-  { href: "/seller/products", label: "My products" },
-  { href: "/seller/inventory", label: "Inventory" },
-  { href: "/seller/orders", label: "Orders" },
+type SellerLink = {
+  href: string;
+  label: string;
+  /** "owner" links are seller-only; otherwise the vendor staff permission needed. */
+  access: "owner" | StaffPermission;
+};
+
+const sellerLinks: SellerLink[] = [
+  { href: "/seller/overview", label: "Overall", access: "owner" },
+  { href: "/seller/products", label: "My products", access: "manage_products" },
+  { href: "/seller/inventory", label: "Inventory", access: "manage_products" },
+  { href: "/seller/orders", label: "Orders", access: "manage_orders" },
+  { href: "/seller/staff", label: "My Staff", access: "owner" },
 ];
+
+function visibleLinks(user: User): SellerLink[] {
+  if (user.is_seller) {
+    return sellerLinks;
+  }
+  if (user.staff_permissions.length === 0) {
+    return [];
+  }
+  return sellerLinks.filter(
+    (link) =>
+      link.access !== "owner" && user.staff_permissions.includes(link.access),
+  );
+}
 
 /** Seller section links; hidden for non-sellers so the gate stays the only prompt. */
 export function SellerNav() {
@@ -35,7 +58,8 @@ export function SellerNav() {
     );
   }
 
-  if (!user?.is_seller) {
+  const links = user ? visibleLinks(user) : [];
+  if (links.length === 0) {
     return null;
   }
 
@@ -44,7 +68,7 @@ export function SellerNav() {
       aria-label="Seller tools"
       className="flex flex-wrap items-center gap-2 rounded-2xl bg-card p-2 ring-1 ring-foreground/10"
     >
-      {sellerLinks.map((link) => {
+      {links.map((link) => {
         const isActive =
           pathname === link.href || pathname.startsWith(`${link.href}/`);
         return (

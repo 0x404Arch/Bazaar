@@ -27,5 +27,10 @@ export const API_URLS = {
     status: (orderId: string | number) =>
       `${API_PREFIX}/seller/orders/${orderId}/status/`,
   },
+  sellerOverview: `${API_PREFIX}/seller/overview`,
+  sellerStaff: {
+    collection: `${API_PREFIX}/seller/staff`,
+    detail: (id: string | number) => `${API_PREFIX}/seller/staff/${id}`,
+  },
   deliverySettings: `${API_PREFIX}/delivery-settings`,
 } as const;

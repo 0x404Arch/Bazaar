@@ -6,6 +6,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { Popover } from "radix-ui";
 import { Suspense, useState } from "react";
 import { useCategories } from "@/features/products/hooks";
+import { useShowBecomeSeller } from "@/features/auth/hooks";
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
 import { cn } from "@/shared/lib/utils";
@@ -40,6 +41,7 @@ function MobileNavContent() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { data: categories, isPending, isError, refetch } = useCategories();
+  const showBecomeSeller = useShowBecomeSeller();
   const homeActive = pathname === "/";
   const activeCategory =
     pathname === "/products" ? searchParams.get("category") : null;
@@ -81,11 +83,13 @@ function MobileNavContent() {
               Home
             </Link>
           </Popover.Close>
-          <Popover.Close asChild>
-            <Link href="/become-seller" className={linkClass}>
-              Become a Seller
-            </Link>
-          </Popover.Close>
+          {showBecomeSeller ? (
+            <Popover.Close asChild>
+              <Link href="/become-seller" className={linkClass}>
+                Become a Seller
+              </Link>
+            </Popover.Close>
+          ) : null}
 
           <p className="mt-2 px-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             Categories
