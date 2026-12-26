@@ -17,6 +17,7 @@ from django.urls import reverse
 from PIL import Image
 from rest_framework.test import APITestCase
 
+from accounts.models import VendorStaff
 from orders.exceptions import OutOfStock
 from orders.models import DeliveryFeeConfig, Order, OrderItem
 from orders.services import place_order
@@ -2074,3 +2075,221 @@ class CatalogAdminTests(TestCase):
         self.assertContains(response, "No results found.")
         self.assertEqual(response.context["cl"].result_count, 0)
         self.assertNotContains(response, 'class="product-action-group"')
+
+
+class VendorStaffProductAccessTests(APITestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.category = Category.objects.get(slug="groceries")
+        cls.seller = User.objects.create_user(
+            username="seller", password="pw", is_seller=True
+        )
+        cls.other_seller = User.objects.create_user(
+            username="other", password="pw", is_seller=True
+        )
+        cls.product_staff = User.objects.create_user(
+            username="product-staff", password="pw"
+        )
+        cls.orders_staff = User.objects.create_user(
+            username="orders-staff", password="pw"
+        )
+        cls.empty_staff = User.objects.create_user(
+            username="empty-staff", password="pw"
+        )
+        cls.other_seller_staff = User.objects.create_user(
+            username="other-staff", password="pw"
+        )
+        VendorStaff.objects.create(
+            seller=cls.seller,
+            user=cls.product_staff,
+            permissions=["manage_products"],
+        )
+        VendorStaff.objects.create(
+            seller=cls.seller,
+            user=cls.orders_staff,
+            permissions=["manage_orders"],
+        )
+        VendorStaff.objects.create(
+            seller=cls.seller, user=cls.empty_staff, permissions=[]
+        )
+        VendorStaff.objects.create(
+            seller=cls.other_seller,
+            user=cls.other_seller_staff,
+            permissions=["manage_products"],
+        )
+
+    def make_product(self, seller=None, **kwargs):
+        fields = {
+            "seller": seller or self.seller,
+            "category": self.category,
+            "name": "Product",
+            "price": Decimal("10.00"),
+            "stock": 5,
+        }
+        fields.update(kwargs)
+        return Product.objects.create(**fields)
+
+    def product_data(self, **overrides):
+        data = {
+            "name": "Rice",
+            "description": "Long grain",
+            "price": "12.50",
+            "stock": 7,
+            "category": self.category.id,
+        }
+        data.update(overrides)
+        return data
+
+    def test_staff_with_manage_products_lists_vendor_products_in_mine(self):
+        mine = self.make_product(name="Mine")
+        self.make_product(name="Also mine", price=Decimal("20.00"))
+        self.make_product(seller=self.other_seller, name="Theirs")
+        self.client.force_authenticate(self.product_staff)
+
+        response = self.client.get(MINE_URL)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 2)
+        self.assertIn(mine.id, {row["id"] for row in response.data["results"]})
+        self.assertEqual(
+            {row["seller_username"] for row in response.data["results"]}, {"seller"}
+        )
+
+    def test_staff_create_sets_vendor_as_owner(self):
+        self.client.force_authenticate(self.product_staff)
+
+        response = self.client.post(
+            PRODUCT_LIST_URL,
+            self.product_data(seller=self.other_seller.id),
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        product = Product.objects.get()
+        self.assertEqual(product.seller, self.seller)
+        self.assertEqual(response.data["seller"], self.seller.id)
+        self.assertEqual(response.data["seller_username"], "seller")
+
+    def test_staff_updates_and_deletes_vendor_product(self):
+        product = self.make_product()
+        self.client.force_authenticate(self.product_staff)
+
+        patch = self.client.patch(
+            f"{PRODUCT_LIST_URL}{product.id}/", {"price": "9.99"}, format="json"
+        )
+        delete = self.client.delete(f"{PRODUCT_LIST_URL}{product.id}/")
+
+        self.assertEqual(patch.status_code, 200)
+        self.assertEqual(patch.data["price"], "9.99")
+        self.assertEqual(delete.status_code, 204)
+        self.assertFalse(Product.objects.filter(pk=product.id).exists())
+
+    def test_staff_updates_vendor_stock(self):
+        product = self.make_product(stock=10)
+        self.client.force_authenticate(self.product_staff)
+
+        response = self.client.post(
+            f"{PRODUCT_LIST_URL}{product.id}/stock/", {"stock": 4}, format="json"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["stock"], 4)
+        self.assertTrue(response.data["is_low_stock"])
+        product.refresh_from_db()
+        self.assertEqual(product.stock, 4)
+
+    def test_staff_cannot_touch_other_vendors_product(self):
+        product = self.make_product(seller=self.other_seller, stock=5)
+        self.client.force_authenticate(self.product_staff)
+
+        patch = self.client.patch(
+            f"{PRODUCT_LIST_URL}{product.id}/", {"price": "1.00"}, format="json"
+        )
+        delete = self.client.delete(f"{PRODUCT_LIST_URL}{product.id}/")
+        stock = self.client.post(
+            f"{PRODUCT_LIST_URL}{product.id}/stock/", {"stock": 1}, format="json"
+        )
+
+        self.assertEqual(patch.status_code, 403)
+        self.assertEqual(delete.status_code, 403)
+        self.assertEqual(stock.status_code, 404)
+        product.refresh_from_db()
+        self.assertEqual(product.price, Decimal("10.00"))
+        self.assertEqual(product.stock, 5)
+
+    def test_orders_only_and_no_permission_staff_cannot_write(self):
+        product = self.make_product()
+        for user in (self.orders_staff, self.empty_staff):
+            with self.subTest(user=user.username):
+                self.client.force_authenticate(user)
+                create = self.client.post(
+                    PRODUCT_LIST_URL, self.product_data(), format="json"
+                )
+                patch = self.client.patch(
+                    f"{PRODUCT_LIST_URL}{product.id}/",
+                    {"price": "1.00"},
+                    format="json",
+                )
+                delete = self.client.delete(f"{PRODUCT_LIST_URL}{product.id}/")
+                stock = self.client.post(
+                    f"{PRODUCT_LIST_URL}{product.id}/stock/",
+                    {"stock": 1},
+                    format="json",
+                )
+                self.assertEqual(create.status_code, 403)
+                self.assertEqual(patch.status_code, 403)
+                self.assertEqual(delete.status_code, 403)
+                self.assertEqual(stock.status_code, 403)
+                self.assertEqual(Product.objects.count(), 1)
+                product.refresh_from_db()
+                self.assertEqual(product.price, Decimal("10.00"))
+                self.assertEqual(product.stock, 5)
+
+    def test_other_vendors_staff_lists_and_manages_only_their_vendors_products(self):
+        own = self.make_product(name="Own")
+        theirs = self.make_product(seller=self.other_seller, name="Theirs")
+        self.client.force_authenticate(self.other_seller_staff)
+
+        mine = self.client.get(MINE_URL)
+        self.assertEqual(mine.status_code, 200)
+        self.assertEqual(mine.data["count"], 1)
+        self.assertEqual(mine.data["results"][0]["id"], theirs.id)
+        self.assertEqual(mine.data["results"][0]["seller_username"], "other")
+
+        patch = self.client.patch(
+            f"{PRODUCT_LIST_URL}{own.id}/", {"price": "1.00"}, format="json"
+        )
+        delete = self.client.delete(f"{PRODUCT_LIST_URL}{own.id}/")
+        stock = self.client.post(
+            f"{PRODUCT_LIST_URL}{own.id}/stock/", {"stock": 1}, format="json"
+        )
+        self.assertEqual(patch.status_code, 403)
+        self.assertEqual(delete.status_code, 403)
+        self.assertEqual(stock.status_code, 404)
+        own.refresh_from_db()
+        self.assertEqual(own.price, Decimal("10.00"))
+        self.assertEqual(own.stock, 5)
+
+        created = self.client.post(
+            PRODUCT_LIST_URL, self.product_data(name="Chips"), format="json"
+        )
+        self.assertEqual(created.status_code, 201)
+        self.assertEqual(created.data["seller"], self.other_seller.id)
+        self.assertEqual(created.data["seller_username"], "other")
+
+        edit_theirs = self.client.patch(
+            f"{PRODUCT_LIST_URL}{theirs.id}/", {"price": "3.00"}, format="json"
+        )
+        self.assertEqual(edit_theirs.status_code, 200)
+        self.assertEqual(edit_theirs.data["price"], "3.00")
+
+    def test_public_get_is_unchanged(self):
+        product = self.make_product()
+
+        detail = self.client.get(f"{PRODUCT_LIST_URL}{product.id}/")
+        listing = self.client.get(PRODUCT_LIST_URL)
+
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.data["id"], product.id)
+        self.assertEqual(listing.status_code, 200)
+        self.assertEqual(listing.data["count"], 1)

@@ -1,7 +1,7 @@
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
 from drf_spectacular.utils import extend_schema, inline_serializer
-from rest_framework import serializers, status
+from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import (
     api_view,
     authentication_classes,
@@ -15,8 +15,15 @@ from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from .authentication import IgnoreAuthentication
-from .permissions import SameOrigin
-from .serializers import RegisterSerializer, UserSerializer
+from .models import VendorStaff
+from .permissions import IsSeller, SameOrigin
+from .serializers import (
+    RegisterSerializer,
+    UserSerializer,
+    VendorStaffCreateSerializer,
+    VendorStaffSerializer,
+    VendorStaffUpdateSerializer,
+)
 from .throttles import (
     LoginRateThrottle,
     RefreshRateThrottle,
@@ -157,3 +164,53 @@ def logout(request):
 @api_view(["GET"])
 def me(request):
     return Response(UserSerializer(request.user).data)
+
+
+class VendorStaffViewSet(
+    mixins.ListModelMixin,
+    mixins.CreateModelMixin,
+    mixins.DestroyModelMixin,
+    viewsets.GenericViewSet,
+):
+    """A seller manages their own staff accounts and permissions."""
+
+    permission_classes = (IsSeller, SameOrigin)
+    serializer_class = VendorStaffSerializer
+
+    def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return VendorStaff.objects.none()
+        return VendorStaff.objects.filter(seller=self.request.user).select_related(
+            "user"
+        )
+
+    def get_serializer_class(self):
+        if self.action == "create":
+            return VendorStaffCreateSerializer
+        if self.action == "partial_update":
+            return VendorStaffUpdateSerializer
+        return VendorStaffSerializer
+
+    @extend_schema(
+        request=VendorStaffCreateSerializer, responses={201: VendorStaffSerializer}
+    )
+    def create(self, request, *args, **kwargs):
+        serializer = VendorStaffCreateSerializer(
+            data=request.data, context={"request": request}
+        )
+        serializer.is_valid(raise_exception=True)
+        membership = serializer.save()
+        return Response(
+            VendorStaffSerializer(membership).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    @extend_schema(request=VendorStaffUpdateSerializer, responses=VendorStaffSerializer)
+    def partial_update(self, request, *args, **kwargs):
+        membership = self.get_object()
+        serializer = VendorStaffUpdateSerializer(
+            membership, data=request.data, partial=True
+        )
+        serializer.is_valid(raise_exception=True)
+        membership = serializer.save()
+        return Response(VendorStaffSerializer(membership).data)

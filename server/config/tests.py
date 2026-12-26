@@ -8,6 +8,8 @@ EXPECTED_PATHS = {
     "/api/categories/",
     "/api/orders/",
     "/api/seller/orders/{id}/status/",
+    "/api/seller/overview/",
+    "/api/seller/staff/",
     "/api/delivery-settings/",
 }
 

@@ -1,9 +1,10 @@
 from decimal import Decimal
 
 from django.db import transaction
+from django.db.models import Count, F, Q, Sum
 from django.http import Http404
 
-from catalog.models import Product
+from catalog.models import LOW_STOCK_THRESHOLD, Product
 
 from .exceptions import (
     DeliverySettingsMissing,
@@ -163,3 +164,31 @@ def update_seller_order_status(*, seller, order_id, new_status):
     order.status = derive_status(list(order.items.all()))
     order.save(update_fields=["status", "updated_at"])
     return order
+
+
+def seller_overview_data(seller):
+    """Dashboard totals for one seller, in a constant number of queries."""
+    product_stats = Product.objects.filter(seller=seller).aggregate(
+        total=Count("id"),
+        low_stock=Count("id", filter=Q(stock__lte=LOW_STOCK_THRESHOLD)),
+        out_of_stock=Count("id", filter=Q(stock=0)),
+    )
+    order_count = Order.objects.filter(items__seller=seller).distinct().count()
+    item_rows = (
+        OrderItem.objects.filter(seller=seller)
+        .values("status")
+        .annotate(count=Count("id"), revenue=Sum(F("price") * F("quantity")))
+    )
+    items = {status: 0 for status in Order.Status.values}
+    delivered_revenue = Decimal("0.00")
+    for row in item_rows:
+        if row["status"] in items:
+            items[row["status"]] = row["count"]
+        if row["status"] == Order.Status.DELIVERED:
+            delivered_revenue = row["revenue"] or Decimal("0.00")
+    return {
+        "products": product_stats,
+        "orders": {"total": order_count},
+        "items": items,
+        "delivered_revenue": f"{delivered_revenue:.2f}",
+    }

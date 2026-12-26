@@ -1,10 +1,12 @@
 from decimal import Decimal
 from types import SimpleNamespace
+from unittest import mock
 
 from django.conf import settings
 from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from rest_framework.permissions import IsAdminUser
@@ -13,7 +15,16 @@ from rest_framework.test import APIClient, APITestCase
 from catalog.models import Category, Product
 from orders.models import Order, OrderItem
 
-from .permissions import IsSeller, IsSellerOrReadOnly, SameOrigin
+from .models import VendorStaff
+from .permissions import (
+    CanManageOrders,
+    CanManageProducts,
+    IsSeller,
+    IsSellerOrReadOnly,
+    SameOrigin,
+    acting_seller,
+    vendor_staff_permissions,
+)
 
 User = get_user_model()
 
@@ -24,7 +35,14 @@ LOGOUT_URL = "/api/auth/logout/"
 ME_URL = "/api/auth/me/"
 CATEGORIES_URL = "/api/categories/"
 
-USER_FIELDS = {"id", "username", "email", "is_seller", "is_staff"}
+USER_FIELDS = {
+    "id",
+    "username",
+    "email",
+    "is_seller",
+    "is_staff",
+    "staff_permissions",
+}
 
 THROTTLE_CACHES = {
     "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}
@@ -644,6 +662,7 @@ class MeTests(APITestCase):
         self.assertEqual(response.data["username"], "buyer")
         self.assertFalse(response.data["is_seller"])
         self.assertFalse(response.data["is_staff"])
+        self.assertEqual(response.data["staff_permissions"], [])
 
     def test_admin_flipping_is_seller_applies_to_existing_cookie(self):
         self.client.post(LOGIN_URL, {"username": "buyer", "password": "S3curePass!"})
@@ -680,6 +699,7 @@ class MeTests(APITestCase):
                 self.assertEqual(
                     response.data["is_staff"], flags.get("is_staff", False)
                 )
+                self.assertEqual(response.data["staff_permissions"], [])
 
 
 class RefreshTests(APITestCase):
@@ -1268,3 +1288,638 @@ class ThrottleTests(APITestCase):
         refreshed = self.client.post(REFRESH_URL)
         self.assertEqual(refreshed.status_code, 200)
         self.assertIn("access_token", refreshed.cookies)
+
+
+class VendorStaffModelTests(TestCase):
+    def setUp(self):
+        self.seller = User.objects.create_user(
+            username="seller", password="pw", is_seller=True
+        )
+        self.staff = User.objects.create_user(username="staff", password="pw")
+
+    def test_membership_create_and_str(self):
+        membership = VendorStaff.objects.create(
+            seller=self.seller,
+            user=self.staff,
+            permissions=["manage_products"],
+        )
+
+        self.assertEqual(str(membership), "staff (staff of seller)")
+        self.assertEqual(list(self.seller.vendor_staff.all()), [membership])
+        self.assertEqual(self.staff.vendor_staff_membership, membership)
+        self.assertIsNotNone(membership.created_at)
+
+    def test_user_can_belong_to_only_one_vendor(self):
+        VendorStaff.objects.create(seller=self.seller, user=self.staff)
+        other_seller = User.objects.create_user(
+            username="other", password="pw", is_seller=True
+        )
+
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            VendorStaff.objects.create(seller=other_seller, user=self.staff)
+
+    def test_deleting_seller_or_staff_user_deletes_membership(self):
+        membership = VendorStaff.objects.create(seller=self.seller, user=self.staff)
+        self.staff.delete()
+        self.assertFalse(VendorStaff.objects.filter(pk=membership.pk).exists())
+
+        staff = User.objects.create_user(username="staff2", password="pw")
+        membership = VendorStaff.objects.create(seller=self.seller, user=staff)
+        self.seller.delete()
+        self.assertFalse(VendorStaff.objects.filter(pk=membership.pk).exists())
+
+    def test_default_permissions_are_not_shared(self):
+        first = VendorStaff.objects.create(seller=self.seller, user=self.staff)
+        self.assertEqual(first.permissions, [])
+        first.permissions.append("manage_products")
+        first.save()
+
+        second_staff = User.objects.create_user(username="staff2", password="pw")
+        second = VendorStaff.objects.create(seller=self.seller, user=second_staff)
+        self.assertEqual(second.permissions, [])
+
+
+class VendorStaffHelperTests(TestCase):
+    def setUp(self):
+        self.seller = User.objects.create_user(
+            username="seller", password="pw", is_seller=True
+        )
+        self.other_seller = User.objects.create_user(
+            username="other", password="pw", is_seller=True
+        )
+        self.buyer = User.objects.create_user(username="buyer", password="pw")
+        self.admin = User.objects.create_user(
+            username="admin", password="pw", is_staff=True
+        )
+        self.staff = User.objects.create_user(username="staff", password="pw")
+        self.anonymous = SimpleNamespace(is_authenticated=False)
+
+    def test_seller_acts_for_self_in_every_permission(self):
+        for permission in ("manage_products", "manage_orders"):
+            with self.subTest(permission=permission):
+                self.assertEqual(acting_seller(self.seller, permission), self.seller)
+        self.assertEqual(vendor_staff_permissions(self.seller), [])
+
+    def test_buyer_admin_and_anonymous_get_nothing(self):
+        for user in (self.buyer, self.admin, self.anonymous):
+            with self.subTest(user=user):
+                self.assertIsNone(acting_seller(user, "manage_products"))
+                self.assertEqual(vendor_staff_permissions(user), [])
+
+    def test_staff_gets_only_their_vendors_granted_permissions(self):
+        VendorStaff.objects.create(
+            seller=self.seller,
+            user=self.staff,
+            permissions=["manage_products"],
+        )
+
+        self.assertEqual(acting_seller(self.staff, "manage_products"), self.seller)
+        self.assertIsNone(acting_seller(self.staff, "manage_orders"))
+        self.assertEqual(vendor_staff_permissions(self.staff), ["manage_products"])
+
+    def test_permissions_are_normalized_and_unknown_ones_ignored(self):
+        VendorStaff.objects.create(
+            seller=self.seller,
+            user=self.staff,
+            permissions=["manage_orders", "manage_products", "manage_orders"],
+        )
+
+        self.assertEqual(
+            vendor_staff_permissions(self.staff),
+            ["manage_products", "manage_orders"],
+        )
+        self.assertEqual(acting_seller(self.staff, "manage_orders"), self.seller)
+
+    def test_unknown_stored_permission_grants_nothing(self):
+        VendorStaff.objects.create(
+            seller=self.seller, user=self.staff, permissions=["bogus"]
+        )
+
+        self.assertIsNone(acting_seller(self.staff, "manage_products"))
+        self.assertEqual(vendor_staff_permissions(self.staff), [])
+
+    def test_revoked_or_inactive_vendor_grants_nothing(self):
+        VendorStaff.objects.create(
+            seller=self.seller,
+            user=self.staff,
+            permissions=["manage_products", "manage_orders"],
+        )
+        for changes in ({"is_seller": False}, {"is_active": False}):
+            with self.subTest(changes=changes):
+                self.seller.is_seller = True
+                self.seller.is_active = True
+                self.seller.save()
+                for field, value in changes.items():
+                    setattr(self.seller, field, value)
+                self.seller.save()
+                for permission in ("manage_products", "manage_orders"):
+                    self.assertIsNone(acting_seller(self.staff, permission))
+                self.assertEqual(vendor_staff_permissions(self.staff), [])
+
+    def test_seller_with_stale_membership_still_acts_for_self(self):
+        VendorStaff.objects.create(
+            seller=self.other_seller,
+            user=self.seller,
+            permissions=["manage_products"],
+        )
+
+        self.assertEqual(acting_seller(self.seller, "manage_orders"), self.seller)
+        self.assertEqual(vendor_staff_permissions(self.seller), [])
+
+
+class VendorStaffPermissionClassTests(TestCase):
+    def setUp(self):
+        self.buyer = User.objects.create_user(username="buyer", password="x")
+        self.seller = User.objects.create_user(
+            username="seller", password="x", is_seller=True
+        )
+        self.other_seller = User.objects.create_user(
+            username="other-seller", password="x", is_seller=True
+        )
+        self.admin = User.objects.create_user(
+            username="admin", password="x", is_staff=True
+        )
+        self.anonymous = SimpleNamespace(is_authenticated=False, id=None)
+        self.product_staff = User.objects.create_user(
+            username="product-staff", password="x"
+        )
+        self.orders_staff = User.objects.create_user(
+            username="orders-staff", password="x"
+        )
+        self.empty_staff = User.objects.create_user(
+            username="empty-staff", password="x"
+        )
+        self.other_product_staff = User.objects.create_user(
+            username="other-product-staff", password="x"
+        )
+        VendorStaff.objects.create(
+            seller=self.seller,
+            user=self.product_staff,
+            permissions=["manage_products"],
+        )
+        VendorStaff.objects.create(
+            seller=self.seller,
+            user=self.orders_staff,
+            permissions=["manage_orders"],
+        )
+        VendorStaff.objects.create(
+            seller=self.seller, user=self.empty_staff, permissions=[]
+        )
+        VendorStaff.objects.create(
+            seller=self.other_seller,
+            user=self.other_product_staff,
+            permissions=["manage_products"],
+        )
+
+    def request(self, user, method="POST"):
+        return SimpleNamespace(user=user, method=method)
+
+    def test_can_manage_products(self):
+        permission = CanManageProducts()
+        for user in (
+            self.seller,
+            self.product_staff,
+            self.other_product_staff,
+        ):
+            with self.subTest(user=user.username):
+                self.assertTrue(permission.has_permission(self.request(user), None))
+        for user in (
+            self.anonymous,
+            self.buyer,
+            self.admin,
+            self.orders_staff,
+            self.empty_staff,
+        ):
+            with self.subTest(user=user):
+                self.assertFalse(permission.has_permission(self.request(user), None))
+
+    def test_can_manage_orders(self):
+        permission = CanManageOrders()
+        for user in (self.seller, self.orders_staff):
+            with self.subTest(user=user.username):
+                self.assertTrue(permission.has_permission(self.request(user), None))
+        for user in (
+            self.anonymous,
+            self.buyer,
+            self.admin,
+            self.product_staff,
+            self.empty_staff,
+        ):
+            with self.subTest(user=user):
+                self.assertFalse(permission.has_permission(self.request(user), None))
+
+    def test_is_seller_or_read_only_allows_public_reads(self):
+        permission = IsSellerOrReadOnly()
+        for user in (
+            self.anonymous,
+            self.buyer,
+            self.admin,
+            self.product_staff,
+            self.orders_staff,
+        ):
+            for method in ("GET", "HEAD", "OPTIONS"):
+                with self.subTest(user=user, method=method):
+                    self.assertTrue(
+                        permission.has_permission(self.request(user, method), None)
+                    )
+
+    def test_is_seller_or_read_only_writes_need_product_permission(self):
+        permission = IsSellerOrReadOnly()
+        for user in (self.seller, self.product_staff, self.other_product_staff):
+            with self.subTest(user=user.username):
+                self.assertTrue(
+                    permission.has_permission(self.request(user, "PATCH"), None)
+                )
+        for user in (
+            self.anonymous,
+            self.buyer,
+            self.admin,
+            self.orders_staff,
+            self.empty_staff,
+        ):
+            with self.subTest(user=user):
+                self.assertFalse(
+                    permission.has_permission(self.request(user, "POST"), None)
+                )
+
+    def test_is_seller_or_read_only_object_belongs_to_acting_vendor(self):
+        permission = IsSellerOrReadOnly()
+        own = SimpleNamespace(seller_id=self.seller.id)
+        other = SimpleNamespace(seller_id=self.other_seller.id)
+
+        for user, target in (
+            (self.seller, own),
+            (self.product_staff, own),
+            (self.other_product_staff, other),
+        ):
+            with self.subTest(user=user.username):
+                self.assertTrue(
+                    permission.has_object_permission(
+                        self.request(user, "PATCH"), None, target
+                    )
+                )
+        for user, target in (
+            (self.product_staff, other),
+            (self.other_product_staff, own),
+            (self.seller, other),
+            (self.orders_staff, own),
+            (self.empty_staff, own),
+            (self.buyer, own),
+            (self.admin, own),
+        ):
+            with self.subTest(user=user):
+                self.assertFalse(
+                    permission.has_object_permission(
+                        self.request(user, "PATCH"), None, target
+                    )
+                )
+        for user in (self.anonymous, self.buyer, self.orders_staff):
+            with self.subTest(safe_user=user):
+                self.assertTrue(
+                    permission.has_object_permission(
+                        self.request(user, "GET"), None, own
+                    )
+                )
+
+
+class VendorStaffApiTests(APITestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.seller = User.objects.create_user(
+            username="seller", password="pw", is_seller=True
+        )
+        cls.other_seller = User.objects.create_user(
+            username="other", password="pw", is_seller=True
+        )
+        cls.buyer = User.objects.create_user(username="buyer", password="pw")
+        cls.admin = User.objects.create_user(
+            username="admin", password="pw", is_staff=True
+        )
+        cls.target = User.objects.create_user(username="target", password="pw")
+        cls.second = User.objects.create_user(username="second", password="pw")
+        cls.free_user = User.objects.create_user(username="free", password="pw")
+        cls.inactive = User.objects.create_user(
+            username="inactive", password="pw", is_active=False
+        )
+        cls.seller_target = User.objects.create_user(
+            username="seller-target", password="pw", is_seller=True
+        )
+        cls.admin_target = User.objects.create_user(
+            username="admin-target", password="pw", is_staff=True
+        )
+
+    def setUp(self):
+        self.membership = VendorStaff.objects.create(
+            seller=self.seller,
+            user=self.target,
+            permissions=["manage_products"],
+        )
+        self.second_membership = VendorStaff.objects.create(
+            seller=self.seller,
+            user=self.second,
+            permissions=["manage_orders"],
+        )
+        self.other_vendor_membership = VendorStaff.objects.create(
+            seller=self.other_seller,
+            user=User.objects.create_user(username="other-staff", password="pw"),
+            permissions=["manage_products"],
+        )
+        self.vendor_staff = User.objects.create_user(
+            username="vendor-staff", password="pw"
+        )
+        VendorStaff.objects.create(
+            seller=self.seller,
+            user=self.vendor_staff,
+            permissions=["manage_products", "manage_orders"],
+        )
+        self.list_url = reverse("seller-staff-list")
+        self.own_detail_url = reverse("seller-staff-detail", args=[self.membership.id])
+        self.other_detail_url = reverse(
+            "seller-staff-detail", args=[self.other_vendor_membership.id]
+        )
+
+    def test_anonymous_is_401(self):
+        self.assertEqual(self.list_url, "/api/seller/staff/")
+        self.assertEqual(self.client.get(self.list_url).status_code, 401)
+        self.assertEqual(
+            self.client.post(
+                self.list_url,
+                {"username": "free", "permissions": ["manage_products"]},
+                format="json",
+            ).status_code,
+            401,
+        )
+        self.assertEqual(
+            self.client.patch(
+                self.own_detail_url, {"permissions": ["manage_orders"]}, format="json"
+            ).status_code,
+            401,
+        )
+        self.assertEqual(self.client.delete(self.own_detail_url).status_code, 401)
+
+    def test_buyer_admin_and_staff_cannot_manage_staff(self):
+        payload = {"username": "free", "permissions": ["manage_products"]}
+        for user in (self.buyer, self.admin, self.vendor_staff):
+            with self.subTest(user=user.username):
+                self.client.force_authenticate(user)
+                self.assertEqual(self.client.get(self.list_url).status_code, 403)
+                self.assertEqual(
+                    self.client.post(self.list_url, payload, format="json").status_code,
+                    403,
+                )
+                self.assertEqual(
+                    self.client.patch(
+                        self.own_detail_url,
+                        {"permissions": ["manage_orders"]},
+                        format="json",
+                    ).status_code,
+                    403,
+                )
+                self.assertEqual(
+                    self.client.delete(self.own_detail_url).status_code, 403
+                )
+        self.assertFalse(VendorStaff.objects.filter(user=self.free_user).exists())
+
+    def test_seller_lists_only_own_staff(self):
+        self.client.force_authenticate(self.seller)
+
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 3)
+        self.assertEqual(
+            {row["username"] for row in response.data["results"]},
+            {"target", "second", "vendor-staff"},
+        )
+        for row in response.data["results"]:
+            self.assertEqual(set(row), {"id", "username", "permissions", "created_at"})
+
+    def test_seller_creates_staff_with_normalized_permissions(self):
+        self.client.force_authenticate(self.seller)
+
+        response = self.client.post(
+            self.list_url,
+            {
+                "username": "  free  ",
+                "permissions": ["manage_orders", "manage_products", "manage_orders"],
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(
+            set(response.data), {"id", "username", "permissions", "created_at"}
+        )
+        self.assertEqual(response.data["username"], "free")
+        self.assertEqual(
+            response.data["permissions"], ["manage_products", "manage_orders"]
+        )
+        membership = VendorStaff.objects.get(user=self.free_user)
+        self.assertEqual(membership.seller, self.seller)
+        self.assertEqual(membership.permissions, ["manage_products", "manage_orders"])
+
+    def test_create_username_validation_errors(self):
+        self.client.force_authenticate(self.seller)
+        cases = (
+            ("nobody", "No active account with this username."),
+            ("inactive", "No active account with this username."),
+            ("seller", "You cannot add yourself as staff."),
+            ("seller-target", "Seller accounts cannot be added as staff."),
+            ("admin-target", "Admin accounts cannot be added as staff."),
+            ("target", "This account is already staff."),
+            ("other-staff", "This account is already staff."),
+        )
+        for username, message in cases:
+            with self.subTest(username=username):
+                response = self.client.post(
+                    self.list_url,
+                    {"username": username, "permissions": ["manage_products"]},
+                    format="json",
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("username", response.data)
+                self.assertIn(message, str(response.data["username"]))
+
+        for username in ("", "   "):
+            with self.subTest(username=username):
+                response = self.client.post(
+                    self.list_url,
+                    {"username": username, "permissions": ["manage_products"]},
+                    format="json",
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("username", response.data)
+        missing = self.client.post(
+            self.list_url, {"permissions": ["manage_products"]}, format="json"
+        )
+        self.assertEqual(missing.status_code, 400)
+        self.assertIn("username", missing.data)
+
+    def test_create_permissions_validation_errors(self):
+        self.client.force_authenticate(self.seller)
+        for permissions in (
+            [],
+            ["manage_orders", "bogus"],
+            "manage_products",
+            {"manage_products": True},
+            [1],
+            [None],
+        ):
+            with self.subTest(permissions=permissions):
+                response = self.client.post(
+                    self.list_url,
+                    {"username": "free", "permissions": permissions},
+                    format="json",
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("permissions", response.data)
+        missing = self.client.post(self.list_url, {"username": "free"}, format="json")
+        self.assertEqual(missing.status_code, 400)
+        self.assertIn("permissions", missing.data)
+
+        empty = self.client.post(
+            self.list_url, {"username": "free", "permissions": []}, format="json"
+        )
+        self.assertIn("Choose at least one permission.", str(empty.data["permissions"]))
+        unknown = self.client.post(
+            self.list_url, {"username": "free", "permissions": ["bogus"]}, format="json"
+        )
+        self.assertIn("Unknown permission.", str(unknown.data["permissions"]))
+        self.assertFalse(VendorStaff.objects.filter(user=self.free_user).exists())
+
+    def test_create_race_on_membership_is_400(self):
+        self.client.force_authenticate(self.seller)
+
+        with mock.patch(
+            "accounts.serializers.VendorStaff.objects.create",
+            side_effect=IntegrityError,
+        ):
+            response = self.client.post(
+                self.list_url,
+                {"username": "free", "permissions": ["manage_products"]},
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("username", response.data)
+        self.assertIn("This account is already staff.", str(response.data["username"]))
+        self.assertFalse(VendorStaff.objects.filter(user=self.free_user).exists())
+
+    def test_patch_normalizes_permissions_and_delete_removes_membership(self):
+        self.client.force_authenticate(self.seller)
+
+        response = self.client.patch(
+            self.own_detail_url,
+            {"permissions": ["manage_orders", "manage_products", "manage_orders"]},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            set(response.data), {"id", "username", "permissions", "created_at"}
+        )
+        self.assertEqual(
+            response.data["permissions"], ["manage_products", "manage_orders"]
+        )
+        self.membership.refresh_from_db()
+        self.assertEqual(
+            self.membership.permissions, ["manage_products", "manage_orders"]
+        )
+
+        invalid = self.client.patch(
+            self.own_detail_url, {"permissions": []}, format="json"
+        )
+        self.assertEqual(invalid.status_code, 400)
+        self.assertIn("permissions", invalid.data)
+
+        delete = self.client.delete(self.own_detail_url)
+        self.assertEqual(delete.status_code, 204)
+        self.assertFalse(VendorStaff.objects.filter(pk=self.membership.pk).exists())
+
+    def test_other_vendors_staff_is_404(self):
+        self.client.force_authenticate(self.seller)
+
+        patch = self.client.patch(
+            self.other_detail_url, {"permissions": ["manage_orders"]}, format="json"
+        )
+        delete = self.client.delete(self.other_detail_url)
+
+        self.assertEqual(patch.status_code, 404)
+        self.assertEqual(delete.status_code, 404)
+        self.other_vendor_membership.refresh_from_db()
+        self.assertEqual(self.other_vendor_membership.permissions, ["manage_products"])
+
+    def test_permission_changes_and_delete_apply_to_existing_session(self):
+        staff_client = APIClient()
+        login = staff_client.post(LOGIN_URL, {"username": "target", "password": "pw"})
+        self.assertEqual(login.status_code, 200)
+        self.assertEqual(
+            staff_client.get(ME_URL).data["staff_permissions"], ["manage_products"]
+        )
+
+        self.client.force_authenticate(self.seller)
+        updated = self.client.patch(
+            self.own_detail_url, {"permissions": ["manage_orders"]}, format="json"
+        )
+        self.assertEqual(updated.status_code, 200)
+        self.assertEqual(
+            staff_client.get(ME_URL).data["staff_permissions"], ["manage_orders"]
+        )
+
+        deleted = self.client.delete(self.own_detail_url)
+        self.assertEqual(deleted.status_code, 204)
+        self.assertEqual(staff_client.get(ME_URL).data["staff_permissions"], [])
+
+    def test_revoked_permissions_and_removed_staff_apply_to_the_next_request(self):
+        category = Category.objects.create(name="Produce", slug="produce")
+        product = Product.objects.create(
+            seller=self.seller,
+            category=category,
+            name="Apples",
+            price=Decimal("12.50"),
+            stock=5,
+        )
+        staff_client = APIClient()
+        login = staff_client.post(LOGIN_URL, {"username": "target", "password": "pw"})
+        self.assertEqual(login.status_code, 200)
+
+        mine = staff_client.get("/api/products/mine/")
+        self.assertEqual(mine.status_code, 200)
+        self.assertEqual([row["id"] for row in mine.data["results"]], [product.id])
+        self.assertEqual(staff_client.get("/api/seller/orders/").status_code, 403)
+        self.assertEqual(staff_client.get("/api/seller/overview/").status_code, 403)
+        self.assertEqual(staff_client.get("/api/seller/staff/").status_code, 403)
+
+        self.client.force_authenticate(self.seller)
+        updated = self.client.patch(
+            self.own_detail_url, {"permissions": ["manage_orders"]}, format="json"
+        )
+        self.assertEqual(updated.status_code, 200)
+
+        self.assertEqual(staff_client.get("/api/products/mine/").status_code, 403)
+        self.assertEqual(
+            staff_client.post(
+                f"/api/products/{product.id}/stock/", {"stock": 1}, format="json"
+            ).status_code,
+            403,
+        )
+        self.assertEqual(staff_client.get("/api/seller/orders/").status_code, 200)
+
+        removed = self.client.delete(self.own_detail_url)
+        self.assertEqual(removed.status_code, 204)
+
+        self.assertEqual(staff_client.get("/api/seller/orders/").status_code, 403)
+        self.assertEqual(staff_client.get(ME_URL).data["staff_permissions"], [])
+
+    def test_cross_site_create_is_403(self):
+        self.client.force_authenticate(self.seller)
+
+        response = self.client.post(
+            self.list_url,
+            {"username": "free", "permissions": ["manage_products"]},
+            format="json",
+            HTTP_ORIGIN="http://evil.example",
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(VendorStaff.objects.filter(user=self.free_user).exists())

@@ -10,16 +10,22 @@ from rest_framework.decorators import (
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
-from accounts.permissions import IsSeller, SameOrigin
+from accounts.permissions import (
+    CanManageOrders,
+    IsSeller,
+    SameOrigin,
+    acting_seller,
+)
 
 from .models import DeliveryFeeConfig, Order, OrderItem
 from .serializers import (
     OrderCreateSerializer,
     OrderSerializer,
     SellerOrderSerializer,
+    SellerOverviewSerializer,
     SellerStatusUpdateSerializer,
 )
-from .services import update_seller_order_status
+from .services import seller_overview_data, update_seller_order_status
 
 
 @extend_schema_view(
@@ -51,12 +57,14 @@ class OrderViewSet(
 class SellerOrderViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     """Orders containing the caller's products, including a mixed-seller order."""
 
-    permission_classes = (IsSeller, SameOrigin)
+    permission_classes = (CanManageOrders, SameOrigin)
 
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
             return Order.objects.none()
-        seller = self.request.user
+        seller = acting_seller(self.request.user, "manage_orders")
+        if seller is None:
+            return Order.objects.none()
         filters = {"items__seller": seller}
         status_param = self.request.query_params.get("status")
         if self.action == "list" and status_param in Order.Status.values:
@@ -81,12 +89,20 @@ class SellerOrderViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         serializer = SellerStatusUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         order = update_seller_order_status(
-            seller=request.user,
+            seller=acting_seller(request.user, "manage_orders"),
             order_id=pk,
             new_status=serializer.validated_data["status"],
         )
         order = self.get_queryset().get(pk=order.pk)
         return Response(SellerOrderSerializer(order).data)
+
+
+@extend_schema(responses=SellerOverviewSerializer)
+@api_view(["GET"])
+@permission_classes([IsSeller, SameOrigin])
+def seller_overview(request):
+    data = seller_overview_data(request.user)
+    return Response(SellerOverviewSerializer(data).data)
 
 
 # No authentication on purpose: the storefront needs the fee before login, and

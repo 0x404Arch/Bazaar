@@ -13,6 +13,7 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
+from accounts.models import VendorStaff
 from catalog.models import Category, Product
 
 from .admin import OrderItemInline
@@ -24,6 +25,7 @@ User = get_user_model()
 
 ORDERS_URL = "/api/orders/"
 SELLER_ORDERS_URL = "/api/seller/orders/"
+SELLER_OVERVIEW_URL = "/api/seller/overview/"
 
 SHIPPING = {
     "shipping_name": "Asha Rao",
@@ -2017,3 +2019,282 @@ class OrderAdminTests(TestCase):
         self.assertEqual(response.context["cl"].result_count, 0)
         self.assertNotContains(response, 'class="order-action-group"')
         self.assertNotContains(response, 'aria-label="Edit order"')
+
+
+class VendorStaffOrderAccessTests(OrderApiTestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.orders_staff = User.objects.create_user(
+            username="orders-staff", password="pw"
+        )
+        cls.products_staff = User.objects.create_user(
+            username="products-staff", password="pw"
+        )
+        cls.empty_staff = User.objects.create_user(
+            username="empty-staff", password="pw"
+        )
+        VendorStaff.objects.create(
+            seller=cls.seller,
+            user=cls.orders_staff,
+            permissions=["manage_orders"],
+        )
+        VendorStaff.objects.create(
+            seller=cls.seller,
+            user=cls.products_staff,
+            permissions=["manage_products"],
+        )
+        VendorStaff.objects.create(
+            seller=cls.seller, user=cls.empty_staff, permissions=[]
+        )
+
+    def test_orders_staff_lists_only_vendor_orders(self):
+        own = self.make_product(name="Own")
+        other = self.make_product(name="Other", seller=self.other_seller)
+        own_order = self.place(own)
+        self.place(other)
+
+        self.client.force_authenticate(self.seller)
+        seller_response = self.client.get(SELLER_ORDERS_URL)
+        self.assertEqual(seller_response.status_code, 200)
+        self.assertEqual(seller_response.data["count"], 1)
+
+        self.client.force_authenticate(self.orders_staff)
+        response = self.client.get(SELLER_ORDERS_URL)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 1)
+        row = response.data["results"][0]
+        self.assertEqual(row["id"], own_order.id)
+        self.assertEqual(set(row), SELLER_ORDER_FIELDS)
+        self.assertEqual([item["product"] for item in row["items"]], [own.id])
+
+    def test_orders_staff_updates_vendor_order_status(self):
+        product = self.make_product(name="Own")
+        order = self.place(product)
+        other = self.make_product(name="Other", seller=self.other_seller)
+        other_order = self.place(other)
+
+        self.client.force_authenticate(self.orders_staff)
+        response = self.client.post(
+            self.seller_status_url(order), {"status": "confirmed"}, format="json"
+        )
+        other_update = self.client.post(
+            self.seller_status_url(other_order), {"status": "confirmed"}, format="json"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["status"], "confirmed")
+        self.assertEqual(response.data["items"][0]["status"], "confirmed")
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.CONFIRMED)
+        self.assertEqual(other_update.status_code, 404)
+        other_order.refresh_from_db()
+        self.assertEqual(other_order.status, Order.Status.PENDING)
+
+    def test_products_only_and_no_permission_staff_are_403(self):
+        product = self.make_product()
+        order = self.place(product)
+        url = self.seller_status_url(order)
+
+        for user in (self.products_staff, self.empty_staff):
+            with self.subTest(user=user.username):
+                self.client.force_authenticate(user)
+                listed = self.client.get(SELLER_ORDERS_URL)
+                updated = self.client.post(url, {"status": "confirmed"}, format="json")
+                overview = self.client.get(SELLER_OVERVIEW_URL)
+                self.assertEqual(listed.status_code, 403)
+                self.assertEqual(updated.status_code, 403)
+                self.assertEqual(overview.status_code, 403)
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.PENDING)
+
+    def test_other_vendors_orders_staff_lists_nothing_and_cannot_update(self):
+        other_orders_staff = User.objects.create_user(
+            username="other-orders-staff", password="pw"
+        )
+        VendorStaff.objects.create(
+            seller=self.other_seller,
+            user=other_orders_staff,
+            permissions=["manage_orders"],
+        )
+        own = self.make_product(name="Own")
+        order = self.place(own)
+        self.client.force_authenticate(other_orders_staff)
+
+        listed = self.client.get(SELLER_ORDERS_URL)
+        updated = self.client.post(
+            self.seller_status_url(order), {"status": "confirmed"}, format="json"
+        )
+        overview = self.client.get(SELLER_OVERVIEW_URL)
+
+        self.assertEqual(listed.status_code, 200)
+        self.assertEqual(listed.data["count"], 0)
+        self.assertEqual(updated.status_code, 404)
+        self.assertEqual(overview.status_code, 403)
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.PENDING)
+
+
+class SellerOverviewTests(OrderApiTestCase):
+    def overview(self):
+        return self.client.get(SELLER_OVERVIEW_URL)
+
+    def test_url_and_non_sellers_are_rejected(self):
+        self.assertEqual(reverse("seller-overview"), SELLER_OVERVIEW_URL)
+        product = self.make_product()
+        self.place(product)
+        staff = User.objects.create_user(username="staff-overview", password="pw")
+        VendorStaff.objects.create(
+            seller=self.seller,
+            user=staff,
+            permissions=["manage_products", "manage_orders"],
+        )
+        admin = User.objects.create_user(
+            username="admin-overview", password="pw", is_staff=True
+        )
+
+        self.client.force_authenticate(user=None)
+        self.assertEqual(self.overview().status_code, 401)
+        for user in (self.buyer, staff, admin):
+            with self.subTest(user=user.username):
+                self.client.force_authenticate(user)
+                self.assertEqual(self.overview().status_code, 403)
+        self.client.force_authenticate(self.seller)
+        self.assertEqual(self.overview().status_code, 200)
+
+    def test_empty_seller_overview_has_exact_shape(self):
+        self.client.force_authenticate(self.seller)
+
+        response = self.overview()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.data,
+            {
+                "products": {"total": 0, "low_stock": 0, "out_of_stock": 0},
+                "orders": {"total": 0},
+                "items": {
+                    "pending": 0,
+                    "confirmed": 0,
+                    "shipped": 0,
+                    "delivered": 0,
+                    "cancelled": 0,
+                },
+                "delivered_revenue": "0.00",
+            },
+        )
+
+    def test_products_counts_low_stock_includes_zero(self):
+        for index, stock in enumerate((10, 5, 0, 6)):
+            self.make_product(name=f"Product {index}", stock=stock)
+        self.make_product(name="Other", stock=0, seller=self.other_seller)
+        self.client.force_authenticate(self.seller)
+
+        response = self.overview()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.data["products"],
+            {"total": 4, "low_stock": 2, "out_of_stock": 1},
+        )
+        self.assertEqual(response.data["orders"], {"total": 0})
+        self.assertEqual(response.data["delivered_revenue"], "0.00")
+
+    def test_mixed_order_counts_once_and_only_own_items_and_revenue(self):
+        own = self.make_product(name="Own", price="100.00", stock=20)
+        other = self.make_product(
+            name="Other", price="50.00", stock=20, seller=self.other_seller
+        )
+        self.client.force_authenticate(self.buyer)
+        response = self.checkout(
+            [
+                {"product_id": own.id, "quantity": 2},
+                {"product_id": other.id, "quantity": 3},
+            ]
+        )
+        self.assertEqual(response.status_code, 201)
+        order = Order.objects.get(pk=response.data["id"])
+        other_only = self.checkout([{"product_id": other.id, "quantity": 1}])
+        self.assertEqual(other_only.status_code, 201)
+
+        self.client.force_authenticate(self.seller)
+        for status in ("confirmed", "shipped", "delivered"):
+            updated = self.client.post(
+                self.seller_status_url(order), {"status": status}, format="json"
+            )
+            self.assertEqual(updated.status_code, 200)
+
+        mine = self.overview()
+        self.assertEqual(mine.status_code, 200)
+        self.assertEqual(mine.data["orders"], {"total": 1})
+        self.assertEqual(
+            mine.data["items"],
+            {
+                "pending": 0,
+                "confirmed": 0,
+                "shipped": 0,
+                "delivered": 1,
+                "cancelled": 0,
+            },
+        )
+        self.assertEqual(mine.data["delivered_revenue"], "200.00")
+
+        self.client.force_authenticate(self.other_seller)
+        theirs = self.overview()
+        self.assertEqual(theirs.status_code, 200)
+        self.assertEqual(theirs.data["orders"], {"total": 2})
+        self.assertEqual(
+            theirs.data["items"],
+            {
+                "pending": 2,
+                "confirmed": 0,
+                "shipped": 0,
+                "delivered": 0,
+                "cancelled": 0,
+            },
+        )
+        self.assertEqual(theirs.data["delivered_revenue"], "0.00")
+
+    def test_overview_reflects_stock_and_status_updates(self):
+        product = self.make_product(name="Mug", price="25.00", stock=5)
+        stock_url = f"/api/products/{product.id}/stock/"
+        self.client.force_authenticate(self.seller)
+
+        zeroed = self.client.post(stock_url, {"stock": 0}, format="json")
+        self.assertEqual(zeroed.status_code, 200)
+        self.assertEqual(
+            self.overview().data["products"],
+            {"total": 1, "low_stock": 1, "out_of_stock": 1},
+        )
+
+        restocked = self.client.post(stock_url, {"stock": 5}, format="json")
+        self.assertEqual(restocked.status_code, 200)
+        self.assertEqual(
+            self.overview().data["products"],
+            {"total": 1, "low_stock": 1, "out_of_stock": 0},
+        )
+
+        order = self.place(product, quantity=2)
+        self.client.force_authenticate(self.seller)
+        pending = self.overview()
+        self.assertEqual(pending.data["orders"], {"total": 1})
+        self.assertEqual(pending.data["items"]["pending"], 1)
+        self.assertEqual(pending.data["delivered_revenue"], "0.00")
+
+        for status in ("confirmed", "shipped"):
+            updated = self.client.post(
+                self.seller_status_url(order), {"status": status}, format="json"
+            )
+            self.assertEqual(updated.status_code, 200)
+        shipped = self.overview()
+        self.assertEqual(shipped.data["items"]["shipped"], 1)
+        self.assertEqual(shipped.data["items"]["delivered"], 0)
+
+        delivered = self.client.post(
+            self.seller_status_url(order), {"status": "delivered"}, format="json"
+        )
+        self.assertEqual(delivered.status_code, 200)
+        finished = self.overview()
+        self.assertEqual(finished.data["items"]["delivered"], 1)
+        self.assertEqual(finished.data["delivered_revenue"], "50.00")

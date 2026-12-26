@@ -54,6 +54,9 @@ Interactive API documentation is available at [http://localhost:8000/api/schema/
 | `/api/delivery-settings/` | Read public delivery pricing |
 | `/api/orders/` | Create, list or retrieve the buyer's own orders |
 | `/api/orders/<id>/` | Retrieve one of the buyer's own orders |
+| `/api/seller/overview/` | Seller dashboard overview counts and aggregates (owner seller only) |
+| `/api/seller/staff/` | List or add the owner's vendor staff |
+| `/api/seller/staff/<id>/` | Update permissions for or remove one vendor staff member |
 | `/api/seller/orders/` | List orders containing the seller's items; detail `<id>/status/` action updates status |
 | `/api/seller/orders/<id>/status/` | Update a seller item's order status |
 
@@ -74,6 +77,20 @@ JWT access and refresh tokens are stored only in httpOnly cookies:
 DRF authentication reads the access cookie. Public endpoints are explicitly configured to allow anonymous access.
 
 The Next.js frontend proxies browser `/api/*` requests to this server through Docker's internal network, so Django receives the same-origin Cookie header.
+
+## Roles
+
+The custom `accounts.User` model extends Django's `AbstractUser`.
+
+- Any authenticated user is a buyer.
+- `is_seller=True` grants seller permissions.
+- `is_staff=True` grants Django admin access.
+- Admins enable sellers by changing `is_seller` in Django admin.
+- One account can be both a buyer and a seller.
+- A seller can add an existing non-seller account as vendor staff with `VendorStaff` (one membership per account) and a subset of `manage_products` and/or `manage_orders`. Staff can use the matching seller endpoints for their seller only; overview and staff management remain owner-only.
+- `/api/auth/me/` includes `staff_permissions`, the effective permissions of the current vendor staff membership (empty for sellers, buyers without a membership and admins).
+
+Role changes take effect immediately because the server loads the user from the database for each request.
 
 ## Rate limits
 

@@ -99,6 +99,30 @@ class SellerStatusUpdateSerializer(serializers.Serializer):
     status = serializers.ChoiceField(choices=Order.Status.choices)
 
 
+class SellerOverviewSerializer(serializers.Serializer):
+    """Shape of GET /api/seller/overview/."""
+
+    class ProductsSerializer(serializers.Serializer):
+        total = serializers.IntegerField()
+        low_stock = serializers.IntegerField()
+        out_of_stock = serializers.IntegerField()
+
+    class OrdersSerializer(serializers.Serializer):
+        total = serializers.IntegerField()
+
+    class ItemsSerializer(serializers.Serializer):
+        pending = serializers.IntegerField()
+        confirmed = serializers.IntegerField()
+        shipped = serializers.IntegerField()
+        delivered = serializers.IntegerField()
+        cancelled = serializers.IntegerField()
+
+    products = ProductsSerializer()
+    orders = OrdersSerializer()
+    items = ItemsSerializer()
+    delivered_revenue = serializers.CharField()
+
+
 class OrderItemInputSerializer(serializers.Serializer):
     product_id = serializers.IntegerField(min_value=1)
     quantity = serializers.IntegerField(min_value=1, max_value=MAX_QUANTITY)

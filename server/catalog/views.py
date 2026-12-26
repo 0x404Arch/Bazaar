@@ -8,7 +8,12 @@ from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from accounts.permissions import IsSeller, IsSellerOrReadOnly, SameOrigin
+from accounts.permissions import (
+    CanManageProducts,
+    IsSellerOrReadOnly,
+    SameOrigin,
+    acting_seller,
+)
 
 from .models import LOW_STOCK_THRESHOLD, Category, Product
 from .serializers import (
@@ -37,7 +42,12 @@ class ProductViewSet(viewsets.ModelViewSet):
             return Product.objects.none()
         queryset = Product.objects.select_related("seller", "category")
         if self.action == "mine":
-            queryset = queryset.filter(seller=self.request.user)
+            seller = acting_seller(self.request.user, "manage_products")
+            queryset = (
+                queryset.filter(seller=seller)
+                if seller is not None
+                else queryset.none()
+            )
         if self.action in ("list", "mine"):
             queryset = self.apply_list_filters(queryset)
         return queryset
@@ -83,20 +93,25 @@ class ProductViewSet(viewsets.ModelViewSet):
         return max(-limit, min(limit, value))
 
     def perform_create(self, serializer):
-        serializer.save(seller=self.request.user)
+        serializer.save(seller=acting_seller(self.request.user, "manage_products"))
 
     @extend_schema(responses=ProductSerializer(many=True))
-    @action(detail=False, methods=["get"], permission_classes=[IsSeller])
+    @action(detail=False, methods=["get"], permission_classes=[CanManageProducts])
     def mine(self, request):
         return self.list(request)
 
     @extend_schema(request=StockUpdateSerializer, responses=ProductSerializer)
-    @action(detail=True, methods=["post"], permission_classes=[IsSeller, SameOrigin])
+    @action(
+        detail=True,
+        methods=["post"],
+        permission_classes=[CanManageProducts, SameOrigin],
+    )
     def stock(self, request, pk=None):
         serializer = StockUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        seller = acting_seller(request.user, "manage_products")
         product = set_product_stock(
-            seller_id=request.user.id,
+            seller_id=seller.id,
             product_id=pk,
             stock=serializer.validated_data["stock"],
         )
