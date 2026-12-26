@@ -2,9 +2,7 @@
 
 Order matters; there are no dates. Tick the boxes as you go.
 
-There are two tracks. The **app track** builds the product. The **AWS track** is done by hand and moves from one EC2 server to RDS, S3, CloudFront, ECS and automated deployments. Each AWS step needs something from the app track first, and the checkpoints below show where.
-
-**Current phase:** Phase 5 (Polish and hardening) is complete (wishlist skipped). Next: the AWS track, starting with D1 EC2.
+**Current phase:** Phase 5 (Polish and hardening) is complete (wishlist skipped).
 
 ---
 
@@ -51,8 +49,6 @@ Goal: sellers list products and buyers can browse them.
 
 Done when: a seller adds a product and a buyer finds it from the home page.
 
-> **Checkpoint:** after this phase, start AWS step D1.
-
 ### Phase 3: Cart and checkout
 
 Goal: buy products without ever selling the same last item twice.
@@ -89,27 +85,6 @@ Done when: a seller can see and manage everything they sell.
 - [x] Run `/analyse` and `/review` over the whole project, then close the gaps
 - [x] Update `README.md` to match what was built
 
----
-
-## AWS track (manual)
-
-Keep a short note for each step on what you did and what went wrong. It is the point of the project.
-
-| Step | What | Needs first |
-|---|---|---|
-| D1 | **EC2.** Set a billing alert first. Run the app and PostgreSQL with Docker Compose on one server. Set up security groups and environment variables. | Phase 2 |
-| D2 | **RDS.** Move PostgreSQL to RDS. Dump and restore the data, then point the app at it. | D1 |
-| D3 | **S3.** Store product images in S3 instead of local disk. Use an IAM role or user with only the permissions it needs. | Image upload (Phase 2), D1 |
-| D4 | **CloudFront.** Put it in front of S3 for images, and the frontend if it fits. | D3 |
-| D5 | **ECS.** Run the containers on ECS from images in a registry. Decide the launch type then. | Stable Dockerfiles, D2 |
-| D6 | **Automated deployments.** GitHub Actions builds, pushes and deploys. | Tests in CI (Phase 0), D5 |
-
-Rules for every step: no secrets in the repo, least-privilege access, and remember to turn off or delete what you are not using.
-
-> **Media note:** Django serves product images from `/media/` only when `DEBUG=1`. At D1 the server runs with `DEBUG=0`, so images need another local serving approach (for example nginx or WhiteNoise) or keep `DEBUG` on temporarily. S3 at D3 replaces local disk for good.
-
----
-
 ## Open decisions
 
 Decide these before the phase that needs them.
@@ -123,7 +98,7 @@ Decide these before the phase that needs them.
 
 ## Not now
 
-Redis or other caching, a payment gateway, email or push notifications, and anything that needs new infrastructure beyond the AWS track. Add them only when a phase clearly needs them.
+Redis or other caching, a payment gateway, email or push notifications, and any other infrastructure features not needed by the current app phases.
 
 ## Commands by phase
 

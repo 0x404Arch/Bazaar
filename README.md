@@ -36,7 +36,7 @@ Bazaar is a multi-vendor online marketplace where local sellers list products an
 | Backend | Django, Django REST Framework, Django admin |
 | Database | PostgreSQL (no Redis for now) |
 | Auth | JWT with role-based access |
-| Infrastructure | AWS, Docker, Docker Compose, GitHub Actions |
+| Infrastructure | Docker, Docker Compose, GitHub Actions |
 
 ## Project structure
 
@@ -44,14 +44,13 @@ Bazaar is a multi-vendor online marketplace where local sellers list products an
 bazaar/
 ├── client/        Next.js frontend
 ├── server/        Django backend (API and admin)
-├── infra/         AWS and deployment configuration (done by hand)
 ├── docs/          UI mockup and design files
 ├── .github/       GitHub Actions workflows (lint and tests on PRs)
 ├── .opencode/     AI agents, skills and commands (see below)
 ├── docker-compose.yml  Runs PostgreSQL, server and client locally
 ├── .env.example   Environment variables to copy into .env
 ├── AGENTS.md      Rules every AI agent follows
-├── ROADMAP.md     Build and AWS plan
+├── ROADMAP.md     Build plan
 └── README.md
 ```
 
@@ -121,19 +120,6 @@ When two buyers order the last item at the same moment, only one order may succe
 - Uploaded product images are stored as `products/<uuid>.<ext>`. Old image files are deleted when a product image is replaced or cleared, or when the product is deleted (on model saves and deletes, not raw bulk updates or crashes).
 - Product descriptions are capped at 2000 characters.
 
-## AWS learning path
-
-The AWS steps are done by hand, one at a time:
-
-1. **EC2**: run the app and PostgreSQL with Docker Compose on one server
-2. **RDS**: move the database to a managed PostgreSQL instance
-3. **S3**: store product images
-4. **CloudFront**: serve images (and the frontend) through a CDN
-5. **ECS**: run the containers on a managed service
-6. **Automated deployments**: build, push and deploy with GitHub Actions
-
-Each step and what it depends on is in [ROADMAP.md](ROADMAP.md).
-
 ## Working with AI agents
 
 This repo is set up for [OpenCode](https://opencode.ai). The configuration lives in `.opencode/`.
@@ -159,6 +145,6 @@ Agents run commands through `docker compose`, and the exact commands are listed 
 
 ## Roadmap
 
-The phase-by-phase plan, the AWS steps and the open decisions are in [ROADMAP.md](ROADMAP.md).
+The phase-by-phase plan and open decisions are in [ROADMAP.md](ROADMAP.md).
 
 ---
