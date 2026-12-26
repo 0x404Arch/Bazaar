@@ -2,7 +2,7 @@
 
 Order matters; there are no dates. Tick the boxes as you go.
 
-**Current phase:** Phase 5 (Polish and hardening) is complete (wishlist skipped).
+**Current phase:** Phase 5 (Polish and hardening) is complete.
 
 ---
 
